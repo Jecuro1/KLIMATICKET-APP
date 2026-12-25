@@ -65,6 +65,7 @@ jobs:
     outputs:
       app: ${{ steps.asc.outputs.app }}
       version: ${{ steps.version.outputs.version }}
+      site: ${{ steps.site.outputs.url }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -84,6 +85,24 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "::error title=Version::Die Version muss wie 1.6.0 aussehen"; exit 1; }
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Version $VERSION"
+
+      # The app links its Datenschutzerklärung, Impressum and Support (App/Sources/Core/LegalLinks.swift), and Apple opens them. Without
+      # these pages the variant store is not built, and intern gets no links to them.
+      - name: Webseite
+        id: site
+        env:
+          SITE: ${{ vars.SITE_URL || 'https://jecuro1.github.io/KLIMATICKET-APP/' }}
+          NEEDED: ${{ inputs.variant == 'store' && !inputs.only_prepare }}
+        run: |
+          set -euo pipefail
+          if python3 scripts/build_site.py --live "$SITE"; then
+            echo "url=$SITE" >> "$GITHUB_OUTPUT"
+          elif [ "$NEEDED" = "true" ]; then
+            echo "::error title=Webseite::Datenschutzerklärung, Impressum und Support sind noch nicht online. So geht es: docs/APP_STORE.md"
+            exit 1
+          else
+            echo "::warning title=Webseite::Datenschutzerklärung, Impressum und Support sind noch nicht online, die App bekommt keine Links dorthin."
+          fi
 
       - name: App Store Connect
         id: asc
@@ -170,6 +189,8 @@ jobs:
           TARIFFS_URL: ${{ vars.TARIFFS_URL || format('https://github.com/{0}/releases/latest/download/tariffs.json', github.repository) }}
           LIVE_URL: ${{ format('https://raw.githubusercontent.com/{0}/main/data/live_config.json', github.repository) }}
           CLOUD_URL: ${{ vars.API_BASE_URL }}
+          SITE_URL: ${{ needs.prepare.outputs.site }}
+          SUPPORT_EMAIL: ${{ secrets.KONTAKT_EMAIL }}
         run: |
           set -euo pipefail
           case " $COND " in *" NOLIVE "*) ;; *) export LIVE_CONFIG_URL="$LIVE_URL" ;; esac

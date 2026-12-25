@@ -196,6 +196,9 @@ struct SetInfoPage: View {
     var text: String
     var notesTitle: String? = nil
     var notes: [String] = []
+    /// The full text on the web (`LegalLinks`), below the short one. nil = no link.
+    var webTitle: String = ""
+    var webURL: URL? = nil
 
     var body: some View {
         ScrollView {
@@ -211,6 +214,9 @@ struct SetInfoPage: View {
                             .foregroundStyle(Theme.textPrimary)
                             .lineSpacing(4)
                             .fixedSize(horizontal: false, vertical: true)
+                        if let webURL {
+                            WebTextLink(title: webTitle, url: webURL)
+                        }
                     }
                 }
                 .reveal()
@@ -250,6 +256,29 @@ struct SetInfoPage: View {
                 }
             }
         }
+    }
+}
+
+/// „Ganze Datenschutzerklärung ↗“ below a short legal text (Einstellungen, welcome page).
+struct WebTextLink: View {
+    var title: String
+    var url: URL
+
+    var body: some View {
+        Link(destination: url) {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.body.weight(.semibold))
+                    .multilineTextAlignment(.leading)
+                Image(systemName: "arrow.up.right")
+                    .font(.footnote.weight(.bold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(Theme.accentText)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .accessibilityHint("Öffnet die Website")
     }
 }
 

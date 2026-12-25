@@ -5,13 +5,14 @@
       [--version 1.6.0 --build 734]            the numbers the build must carry
       [--signed --app-group group.…]           macOS: what the app and the widget extension are signed with
       [--build-log build/archive.log]          the xcodebuild output: did the conditions reach the compiler
-      [--allow-pending]                        leftovers of a compile-out that is still being built are warnings (PENDING below)
+      [--allow-pending]                        leftovers of a compile-out that is still being built are warnings (PENDING below), and so is
+                                               a missing web page or support address
 
 What it checks, in the app and in every extension inside it:
   · PrivacyInfo.xcprivacy at the root of the bundle, valid, and naming exactly the required-reason APIs the binary uses
     (scripts/privacy_manifest.py)
   · Info.plist: what the conditions rule out (scripts/appstore_plist.py), iPhone only, one version for app and extension
-  · AppConfig.json: no address of a service the variant does not have
+  · AppConfig.json: no address of a service the variant does not have; the address of the legal pages and of the support is there
   · App Intents (Shortcuts, widgets): no text names a product of Apple – App Store Connect refuses the build for it (ITMS-90626)
   · Assets.car: no Landeswappen (App/Resources/Wappen.xcassets, left out by scripts/appstore_flavor.py --build-settings)
   · leftover texts: a phrase per feature that the conditions compile out, searched in the data of the binaries and in the text files of
@@ -28,6 +29,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import appstore_flavor  # noqa: E402
+import build_site  # noqa: E402
 import privacy_manifest  # noqa: E402
 
 APP_BUNDLE_ID = "com.knitelarlberg.klimabilanz"
@@ -292,6 +294,24 @@ def config_problems(app, conditions):
     return [f"{app.name}: AppConfig.json nennt {key} ({why}) – {variable} muss leer sein" for key, variable, why in empty if config.get(key)]
 
 
+def contact_problems(app):
+    """What App Review looks for in the app: a link to the privacy policy (Guideline 5.1.1(i)) and a way to reach somebody (1.5). The app takes
+    both from AppConfig.json (LegalLinks.swift, „Feedback senden“). The address itself is never part of a message."""
+    path = app.file("AppConfig.json")
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        config = json.load(f)
+    problems = []
+    if not re.fullmatch(r"https://[^\s{}<>]+/", str(config.get("siteURL") or "")):
+        problems.append(f"{app.name}: AppConfig.json ohne siteURL – die App verlinkt weder Datenschutzerklärung noch Impressum und Support. "
+                        "SITE_URL setzen, sobald die Seiten online sind (Actions › Webseite, docs/APP_STORE.md)")
+    if "EMAIL" not in build_site.contact({"KONTAKT_EMAIL": config.get("supportEmail")})[0]:
+        problems.append(f"{app.name}: AppConfig.json ohne brauchbare supportEmail – „Feedback senden“ hat keinen Empfänger. "
+                        "Sie kommt aus dem GitHub-Secret KONTAKT_EMAIL (docs/APP_STORE.md)")
+    return problems
+
+
 def intent_problems(found):
     """Texts of the App Intents that would get the build refused. Xcode writes each of them as {"key": text}."""
     problems = []
@@ -456,6 +476,10 @@ def check(app, conditions, version=None, build=None, signed=False, app_group=Non
     if not problems:
         info = found[0].info
         fine.append(f"Info.plist und AppConfig.json passen zur Variante ({info.get('CFBundleShortVersionString')}, Build {info.get('CFBundleVersion')})")
+    problems = contact_problems(found[0])
+    (warnings if allow_pending else errors).extend(problems)
+    if not problems:
+        fine.append("Datenschutzerklärung, Impressum, Support und die Adresse für Feedback sind eingetragen")
     if build_log is not None:
         problems = condition_problems(build_log, conditions)
         # No compiler call in the log says nothing about the app: only the build that everything counts for stops there.

@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 import KlimaCore
 
-/// Über KlimaBilanz: FAQ, data sources, privacy, disclaimer, feedback.
-/// The centred brand footer (`SetBrandFooterSection`) closes the list after the sign-out section.
+/// Über KlimaBilanz: FAQ, data sources, privacy, disclaimer, feedback – and, in a build that knows its web pages (`LegalLinks`), support
+/// and „Rechtliches“. The centred brand footer (`SetBrandFooterSection`) closes the list after the sign-out section.
 struct SetAboutSection: View {
     var body: some View {
         Section {
@@ -13,6 +13,9 @@ struct SetAboutSection: View {
                 } label: {
                     SetRowLabel(title: "Häufige Fragen", symbol: "questionmark.bubble.fill", tint: Theme.glacier)
                 }
+                if let url = LegalLinks.support {
+                    SetWebRow(title: "Hilfe & Support", symbol: "lifepreserver.fill", tint: Theme.alpenglow, url: url)
+                }
                 NavigationLink {
                     SetSourcesPage()
                 } label: {
@@ -20,7 +23,7 @@ struct SetAboutSection: View {
                 }
                 NavigationLink {
                     SetInfoPage(title: "Datenschutz", kicker: "Deine Daten gehören dir", symbol: "hand.raised.fill",
-                                tint: Theme.pine, text: Copy.privacy)
+                                tint: Theme.pine, text: Copy.privacy, webTitle: "Ganze Datenschutzerklärung", webURL: LegalLinks.privacy)
                 } label: {
                     SetRowLabel(title: "Datenschutz", symbol: "hand.raised.fill", tint: Theme.pine)
                 }
@@ -47,10 +50,22 @@ struct SetAboutSection: View {
         } header: {
             SetSectionHeader(title: "Über KlimaBilanz")
         }
+        if let privacy = LegalLinks.privacy, let terms = LegalLinks.terms, let imprint = LegalLinks.imprint {
+            Section {
+                Group {
+                    SetWebRow(title: "Datenschutzerklärung", symbol: "hand.raised.fill", tint: Theme.pine, url: privacy)
+                    SetWebRow(title: "Nutzungsbedingungen", symbol: "doc.text.fill", tint: Theme.glacier, url: terms)
+                    SetWebRow(title: "Impressum", symbol: "person.text.rectangle.fill", tint: Theme.dusk, url: imprint)
+                }
+                .listRowBackground(Theme.surface)
+            } header: {
+                SetSectionHeader(title: "Rechtliches")
+            }
+        }
     }
 
-    /// Recipient for feedback mails (empty = the user picks one in Mail). See report › shared_requests.
-    static let feedbackRecipient = ""
+    /// Recipient for feedback mails (`AppConfig.supportEmail`; empty = the user picks one in Mail).
+    static var feedbackRecipient: String { AppConfig.shared.supportEmail }
 
     /// mailto: link with subject and device info prefilled.
     static var feedbackURL: URL? {
@@ -63,6 +78,28 @@ struct SetAboutSection: View {
             URLQueryItem(name: "body", value: "\n\n\n—\n\(device)"),
         ]
         return components.url
+    }
+}
+
+/// A row that leaves the app: opens a page in the browser and says so with the arrow.
+private struct SetWebRow: View {
+    var title: String
+    var symbol: String
+    var tint: Color
+    var url: URL
+
+    var body: some View {
+        Link(destination: url) {
+            HStack(spacing: Theme.Spacing.s) {
+                SetRowLabel(title: title, symbol: symbol, tint: tint)
+                Spacer(minLength: Theme.Spacing.xs)
+                Image(systemName: "arrow.up.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityHint("Öffnet die Website")
     }
 }
 

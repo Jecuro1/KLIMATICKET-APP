@@ -35,7 +35,8 @@ PRIVACY = {
                                    "NSPrivacyAccessedAPITypeReasons": ["CA92.1", "1C8F.1"]}],
 }
 IMPORTS = b"\0_OBJC_CLASS_$_NSUserDefaults\0_CACurrentMediaTime\0"   # what the binaries take from iOS
-CONFIG = {"apiBaseURL": "", "updateManifestURL": "", "tariffsURL": "https://example.org/tariffs.json", "liveConfigURL": ""}
+CONFIG = {"apiBaseURL": "", "updateManifestURL": "", "tariffsURL": "https://example.org/tariffs.json", "liveConfigURL": "",
+          "siteURL": "https://seite.at/app/", "supportEmail": "hallo@klimabilanz-probe.at"}
 
 
 def macho(sections, symbols=IMPORTS, fat=False):
@@ -222,6 +223,20 @@ class AppStoreBuildTests(unittest.TestCase):
                 self.assertIn(key, found[0])
                 if without != "APPSTORE":
                     self.assertEqual(self.errors(" ".join(name for name in STORE.split() if name != without)), [])
+
+    def test_the_app_links_its_pages_and_has_somebody_to_write_to(self):
+        for key, value, wanted in (("siteURL", "", "verlinkt weder Datenschutzerklärung"), ("siteURL", "https://seite.at/app", "siteURL"),
+                                   ("siteURL", "https://{{SEITE}}/", "siteURL"), ("supportEmail", "", "KONTAKT_EMAIL"),
+                                   ("supportEmail", "{{EMAIL}}", "KONTAKT_EMAIL"), ("supportEmail", "ich@example.com", "KONTAKT_EMAIL")):
+            with self.subTest(key=key, value=value):
+                self.write(self.app, "AppConfig.json", json.dumps(dict(CONFIG, **{key: value})).encode())
+                errors, warnings, _ = self.check()
+                self.assertEqual((len(errors), warnings), (1, []), errors)
+                self.assertIn(wanted, errors[0])
+                if key == "supportEmail" and value:
+                    self.assertNotIn(value, errors[0], "the log is public")
+                errors, warnings, _ = self.check(allow_pending=True)
+                self.assertEqual((errors, len(warnings)), ([], 1), "a build for internal testers may go without")
 
     # --- Assets.car ----------------------------------------------------------------------------------------
 

@@ -353,10 +353,10 @@ struct OnbWelcomeStep: View {
     private var legalText: Text {
         #if !NOACCOUNTS
         if canSignIn {
-            return Text("Mit der Anmeldung akzeptierst du die [Nutzungsbedingungen](klimabilanz-legal://terms) und die [Datenschutzerklärung](klimabilanz-legal://privacy).")
+            return Text("Mit der Anmeldung akzeptierst du die [Nutzungsbedingungen](klimabilanz-legal://terms). Was mit deinen Daten passiert, steht in der [Datenschutzerklärung](klimabilanz-legal://privacy).")
         }
         #endif
-        return Text("Mit der Nutzung akzeptierst du die [Nutzungsbedingungen](klimabilanz-legal://terms) und die [Datenschutzerklärung](klimabilanz-legal://privacy).")
+        return Text("Mit der Nutzung akzeptierst du die [Nutzungsbedingungen](klimabilanz-legal://terms). Was mit deinen Daten passiert, steht in der [Datenschutzerklärung](klimabilanz-legal://privacy).")
     }
 
     private func loadDemo() {
@@ -860,6 +860,21 @@ private enum OnbLegalDocument: String, Identifiable {
         case .privacy: Copy.privacy
         }
     }
+
+    /// The full text on the web, when the build knows its pages.
+    var webURL: URL? {
+        switch self {
+        case .terms: LegalLinks.terms
+        case .privacy: LegalLinks.privacy
+        }
+    }
+
+    var webTitle: String {
+        switch self {
+        case .terms: "Nutzungsbedingungen im Web"
+        case .privacy: "Ganze Datenschutzerklärung"
+        }
+    }
 }
 
 private struct OnbLegalSheet: View {
@@ -869,11 +884,16 @@ private struct OnbLegalSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                Text(document.text)
-                    .font(Theme.Typography.body)
-                    .foregroundStyle(Theme.textPrimary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Theme.Spacing.l)
+                VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                    Text(document.text)
+                        .font(Theme.Typography.body)
+                        .foregroundStyle(Theme.textPrimary)
+                    if let url = document.webURL {
+                        WebTextLink(title: document.webTitle, url: url)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Theme.Spacing.l)
             }
             .background(Theme.sheetBackground)
             .navigationTitle(document.title)

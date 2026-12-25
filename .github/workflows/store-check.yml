@@ -72,6 +72,8 @@ jobs:
           TARIFFS_URL: ${{ vars.TARIFFS_URL || format('https://github.com/{0}/releases/latest/download/tariffs.json', github.repository) }}
           LIVE_URL: ${{ format('https://raw.githubusercontent.com/{0}/main/data/live_config.json', github.repository) }}
           CLOUD_URL: ${{ vars.API_BASE_URL }}
+          # Nobody gets this build, so the links are there whether the pages are online or not. The support address is a secret: a warning.
+          SITE_URL: ${{ vars.SITE_URL || 'https://jecuro1.github.io/KLIMATICKET-APP/' }}
         run: |
           set -euo pipefail
           case " $COND " in *" NOLIVE "*) ;; *) export LIVE_CONFIG_URL="$LIVE_URL" ;; esac

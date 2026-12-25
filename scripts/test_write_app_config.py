@@ -159,7 +159,7 @@ class WriteConfigTests(unittest.TestCase):
             "updateManifestURL": "https://github.com/Jecuro1/KLIMATICKET-APP/releases/latest/download/update.json",
             "tariffsURL": "https://github.com/Jecuro1/KLIMATICKET-APP/releases/latest/download/tariffs.json",
             "apiBaseURL": "https://klimabilanz-api.marcel.workers.dev",
-            "liveConfigURL": "",
+            "liveConfigURL": "", "siteURL": "", "supportEmail": "",
         })
         self.assertEqual(opener.calls[-1][0], "https://klimabilanz-api.marcel.workers.dev/v1/health")
         self.assertEqual(opener.calls[-1][2], 5)
@@ -176,12 +176,19 @@ class WriteConfigTests(unittest.TestCase):
     def test_local_values_are_kept_without_env(self):
         config, _, _ = self.run_write({}, initial={"apiBaseURL": "https://dev.example", "updateManifestURL": "https://u",
                                                    "tariffsURL": "", "extra": 1}, probe=False)
-        self.assertEqual(config, {"apiBaseURL": "https://dev.example", "updateManifestURL": "https://u", "tariffsURL": "", "liveConfigURL": "", "extra": 1})
+        self.assertEqual(config, {"apiBaseURL": "https://dev.example", "updateManifestURL": "https://u", "tariffsURL": "", "liveConfigURL": "",
+                                  "siteURL": "", "supportEmail": "", "extra": 1})
 
     def test_missing_file_gets_all_keys(self):
         config, out, _ = self.run_write({})
-        self.assertEqual(config, {"apiBaseURL": "", "updateManifestURL": "", "tariffsURL": "", "liveConfigURL": ""})
+        self.assertEqual(config, {"apiBaseURL": "", "updateManifestURL": "", "tariffsURL": "", "liveConfigURL": "", "siteURL": "", "supportEmail": ""})
         self.assertIn("(leer)", out)
+
+    def test_app_store_build_gets_its_pages_and_the_recipient_without_printing_it(self):
+        config, out, _ = self.run_write({"SITE_URL": "https://seite.example/app/", "SUPPORT_EMAIL": " hallo@seite.example\n"})
+        self.assertEqual((config["siteURL"], config["supportEmail"]), ("https://seite.example/app/", "hallo@seite.example"))
+        self.assertNotIn("hallo@", out)
+        self.assertIn("'supportEmail': '<set>'", out)
 
     def test_committed_appconfig_is_compatible(self):
         repo_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "App", "Resources", "AppConfig.json")

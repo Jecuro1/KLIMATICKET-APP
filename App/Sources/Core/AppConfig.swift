@@ -12,16 +12,23 @@ struct AppConfig: Decodable, Sendable {
     var tariffsURL: String = ""
     // MARK: planner – remote live config (kill switch, endpoints), docs/OEBB_LIVE.md §A3.8. Empty = bundled default only.
     var liveConfigURL: String = ""
+    // MARK: legal – the web pages behind `LegalLinks` and the recipient of „Feedback senden“. App Store variants have both
+    // (docs/APP_STORE_PLAN.md, T6). Empty = no links, and Mail asks for the recipient.
+    var siteURL: String = ""
+    var supportEmail: String = ""
 
-    init(apiBaseURL: String = "", updateManifestURL: String = "", tariffsURL: String = "", liveConfigURL: String = "") {
+    init(apiBaseURL: String = "", updateManifestURL: String = "", tariffsURL: String = "", liveConfigURL: String = "",
+         siteURL: String = "", supportEmail: String = "") {
         self.apiBaseURL = apiBaseURL
         self.updateManifestURL = updateManifestURL
         self.tariffsURL = tariffsURL
         self.liveConfigURL = liveConfigURL
+        self.siteURL = siteURL
+        self.supportEmail = supportEmail
     }
 
     private enum CodingKeys: String, CodingKey {
-        case apiBaseURL, updateManifestURL, tariffsURL, liveConfigURL
+        case apiBaseURL, updateManifestURL, tariffsURL, liveConfigURL, siteURL, supportEmail
     }
 
     /// Every key is optional and unknown keys (e.g. the retired `supabaseURL`) are ignored, so one missing or extra
@@ -32,6 +39,8 @@ struct AppConfig: Decodable, Sendable {
         updateManifestURL = (try? c.decodeIfPresent(String.self, forKey: .updateManifestURL)).flatMap { $0 } ?? ""
         tariffsURL = (try? c.decodeIfPresent(String.self, forKey: .tariffsURL)).flatMap { $0 } ?? ""
         liveConfigURL = (try? c.decodeIfPresent(String.self, forKey: .liveConfigURL)).flatMap { $0 } ?? ""   // MARK: planner
+        siteURL = (try? c.decodeIfPresent(String.self, forKey: .siteURL)).flatMap { $0 } ?? ""   // MARK: legal
+        supportEmail = (try? c.decodeIfPresent(String.self, forKey: .supportEmail)).flatMap { $0 } ?? ""
     }
 
     static let shared: AppConfig = {
@@ -59,6 +68,8 @@ struct AppConfig: Decodable, Sendable {
     var updateManifest: URL? { updateManifestURL.isEmpty ? nil : URL(string: updateManifestURL) }
     var remoteTariffs: URL? { tariffsURL.isEmpty ? nil : URL(string: tariffsURL) }
     var remoteLiveConfig: URL? { liveConfigURL.isEmpty ? nil : URL(string: liveConfigURL) }   // MARK: planner
+    /// The folder with the pages of `LegalLinks`; ends with "/", or relative addresses would replace its last part.
+    var site: URL? { siteURL.hasPrefix("https://") && siteURL.hasSuffix("/") ? URL(string: siteURL) : nil }   // MARK: legal
 
     static let urlScheme = "klimabilanz"
 
