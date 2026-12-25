@@ -29,24 +29,55 @@ enum Copy {
     """
 
     static let disclaimer = """
-    KlimaBilanz ist ein unabhängiges Projekt und steht in keiner Verbindung zur One Mobility GmbH, zur ÖBB oder zu Verkehrsverbünden. „KlimaTicket“ ist eine Marke der jeweiligen Inhaber:innen. Alle Preise und Schätzungen ohne Gewähr – maßgeblich sind die offiziellen Tarife.
+    KlimaBilanz ist ein unabhängiges Projekt und keine offizielle App. Es besteht keine Verbindung zur Republik Österreich, zur One Mobility GmbH, zur One Mobility Ticketing GmbH, zur ÖBB oder zu den Verkehrsverbünden. „KlimaTicket“ und „ÖBB“ sind Marken der jeweiligen Inhaber:innen. Alle Preise, Schätzungen und Prognosen ohne Gewähr – maßgeblich sind die offiziellen Tarife.
     """
+
+    // MARK: legal – short texts that work without a connection. The full ones are web pages (site/, `LegalLinks`); scripts/test_site.py
+    // compares what both say about periods and recipients. One version per variant of the app (docs/APP_STORE_PLAN.md, T6).
+
+    static let terms = """
+    KlimaBilanz ist kostenlos. Du kannst die App für dich verwenden, so oft du willst.
+
+    Preise, Kilometer, CO₂-Werte, Gültigkeit und Prognosen sind berechnet oder geschätzt und ohne Gewähr. Maßgeblich sind die offiziellen Tarife und Bedingungen. Die Ticket-Karte in der App ist kein Fahrschein: Nimm immer dein echtes Ticket mit.\(termsLive)
+
+    Kein Programm ist fehlerfrei, und Funktionen können sich ändern oder wegfallen. Heb dir eine Sicherung auf (Einstellungen › Daten & Sicherung).
+
+    Für Schäden, die durch leichte Fahrlässigkeit entstehen, wird nicht gehaftet. Bei Personenschäden, bei Vorsatz und bei grober Fahrlässigkeit gilt das Gesetz ohne Einschränkung, und deine Rechte als Verbraucher:in bleiben, wie sie sind.
+    """
+
+    #if NOLIVE
+    private static let termsLive = ""
+    #else
+    private static let termsLive = " Fahrplan, Echtzeit und Aussteige-Wecker können ausfallen oder falsch liegen – verlass dich nicht allein darauf, wenn du einen Zug unbedingt erreichen musst."
+    #endif
+
+    static let privacy = [privacyData, privacyLocation, privacyLive, privacyDownloads].filter { !$0.isEmpty }.joined(separator: "\n\n")
 
     #if NOACCOUNTS
     private static let privacyData = "Deine Daten gehören dir. KlimaBilanz kommt ohne Konto aus: Alle Fahrten bleiben auf deinem iPhone. Kein Tracking und keine Werbung."
     private static let privacyCopies = "nur auf dem Gerät, nicht im Export und nicht im iOS-Backup"
     #else
-    private static let privacyData = "Deine Daten gehören dir. Ohne Konto bleiben alle Fahrten ausschließlich auf deinem iPhone. Mit Konto werden sie verschlüsselt (TLS) in deine persönliche Cloud-Datenbank synchronisiert, auf die nur du Zugriff hast. Es gibt kein Tracking, keine Werbung und keine Weitergabe an Dritte."
+    private static let privacyData = "Deine Daten gehören dir. Ohne Konto bleiben alle Fahrten ausschließlich auf deinem iPhone. Mit Konto werden sie verschlüsselt übertragen (TLS) und in der Datenbank von KlimaBilanz bei Cloudflare gespeichert (Speicherort EU), deinem Konto zugeordnet. „Konto löschen“ entfernt sie dort wieder. Es gibt kein Tracking und keine Werbung, und deine Daten werden nicht verkauft."
     private static let privacyCopies = "nur auf dem Gerät, nicht im Export, nicht in der Cloud und nicht im iOS-Backup"
     #endif
 
-    static let privacy = """
-    \(privacyData)
+    private static let privacyLocation = "Standort: Die nächste Haltestelle wird aus deinem Standort berechnet und nicht gespeichert. „Fahrt aufzeichnen“ nutzt den genauen Standort nur, solange du aufzeichnest, und hält die Punkte nur im Arbeitsspeicher; gespeichert wird allein der Fahrtvorschlag (Haltestellen, Zeiten, eine Skizze ohne Koordinaten).\(privacyAlarm) Nur wenn du die Hintergrund-Erkennung einschaltest, merkt sich dein iPhone grobe Standortpunkte und Aufenthalte höchstens 36 Stunden – \(privacyCopies). Sie werden gelöscht, wenn du über eine Fahrt entscheidest, wenn du die Erkennung ausschaltest und mit „Alle Standortdaten löschen“ (Einstellungen › Fahrten erkennen). Das Erkennungs-Protokoll (Haltestellennamen, Zeiten, Gründe, keine Koordinaten) bleibt höchstens 14 Tage auf dem iPhone, Fahrtvorschläge nach deiner Entscheidung 90 Tage."
 
-    Standort: Die nächste Haltestelle wird aus deinem Standort berechnet und nicht gespeichert. „Fahrt aufzeichnen“ nutzt den genauen Standort nur, solange du aufzeichnest, und hält die Punkte nur im Arbeitsspeicher; gespeichert wird allein der Fahrtvorschlag (Haltestellen, Zeiten, eine Skizze ohne Koordinaten). Der Aussteige-Wecker nutzt den Standort nur auf dem iPhone, solange ein Wecker scharf ist, und speichert ihn nicht. Nur wenn du die Hintergrund-Erkennung (Beta) einschaltest, merkt sich dein iPhone grobe Standortpunkte und Aufenthalte höchstens 36 Stunden – \(privacyCopies). Sie werden gelöscht, wenn du über eine Fahrt entscheidest, wenn du die Erkennung ausschaltest und mit „Alle Standortdaten löschen“ (Einstellungen › Fahrten erkennen). Das Erkennungs-Protokoll (Haltestellennamen, Zeiten, Gründe, keine Koordinaten) bleibt höchstens 14 Tage auf dem iPhone, Fahrtvorschläge nach deiner Entscheidung 90 Tage.
+    #if NOLIVE
+    private static let privacyAlarm = ""
+    private static let privacyLive = ""
+    #else
+    private static let privacyAlarm = " Der Aussteige-Wecker nutzt den Standort nur auf dem iPhone, solange ein Wecker scharf ist, und speichert ihn nicht."
+    private static let privacyLive = "Live-Daten: Wenn du sie aktivierst, fragt dein iPhone Fahrplan und Preise direkt bei der ÖBB und der Verkehrsauskunft Österreich ab. Dabei werden die gesuchten Haltestellen und Zeiten übertragen, für „In der Nähe“ auch dein auf rund 100 m gerundeter Standort; ein erkannter Fahrtvorschlag kann – wenn du es nicht abschaltest – einmal den Fahrplan zwischen den beiden Haltestellen abfragen (Namen und Uhrzeit, nie dein Standort). KlimaBilanz selbst erhält diese Daten nicht."
+    #endif
 
-    Live-Daten: Wenn du sie aktivierst, fragt dein iPhone Fahrplan und Preise direkt bei der ÖBB und der Verkehrsauskunft Österreich ab. Dabei werden die gesuchten Haltestellen und Zeiten übertragen, für „In der Nähe“ auch dein auf rund 100 m gerundeter Standort; ein erkannter Fahrtvorschlag kann – wenn du es nicht abschaltest – einmal den Fahrplan zwischen den beiden Haltestellen abfragen (Namen und Uhrzeit, nie dein Standort). KlimaBilanz selbst erhält diese Daten nicht.
-    """
+    #if APPSTORE
+    private static let privacyFetches = "Neue Ticketpreise"
+    #else
+    private static let privacyFetches = "Neue Ticketpreise und die Auskunft über neue Versionen"
+    #endif
+
+    private static let privacyDownloads = "Downloads: \(privacyFetches) holt sich dein iPhone von GitHub, Karten von Apple. Beide sehen dabei wie bei jeder Internet-Anfrage die IP-Adresse deines Anschlusses, Apple auch den gezeigten Kartenausschnitt. Fahrten, Tickets und dein Standort sind nie dabei."
 
     static let dataSources: [(title: String, detail: String)] = [
         ("Ticketpreise", "klimaticket.at (AGB 2021–2026) sowie die Websites der Verkehrsverbünde"),

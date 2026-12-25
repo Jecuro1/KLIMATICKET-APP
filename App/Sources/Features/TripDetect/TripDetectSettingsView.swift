@@ -3,7 +3,7 @@ import SwiftData
 import UIKit
 import KlimaCore
 
-// MARK: tripdetect – Einstellungen › Fahrten erkennen (docs/TRIP_DETECTION.md): Fahrt aufzeichnen, Hintergrund-Erkennung (Beta),
+// MARK: tripdetect – Einstellungen › Fahrten erkennen (docs/TRIP_DETECTION.md): Fahrt aufzeichnen, Hintergrund-Erkennung,
 // Fahrplan-Abgleich, das Erkennungs-Protokoll und "Alle Standortdaten löschen". Plus the entry row of the capture section.
 
 /// What the page shows – read from the service on the device, a synthetic one in the CI scenes.
@@ -104,7 +104,7 @@ struct TripDetectSettingsView: View {
         Section {
             Group {
                 Toggle(isOn: Binding(get: { state.isEnabled }, set: { setEnabled($0) })) {
-                    SetRowLabel(title: "Hintergrund-Erkennung (Beta)",
+                    SetRowLabel(title: "Hintergrund-Erkennung",
                                 subtitle: state.isAvailable ? "Schlägt Fahrten vor, wenn du an Bahnhöfen unterwegs bist" : "Auf diesem Gerät nicht verfügbar",
                                 symbol: "location.fill", tint: Theme.glacier)
                         .setSymbolOnEnable(state.isEnabled)
@@ -271,8 +271,8 @@ struct TripDetectEntryRow: View {
     }
 
     private var subtitle: String {
-        if app.detection.isEnabled { return app.detection.isAuthorizedAlways ? "Hintergrund-Erkennung aktiv (Beta)" : "Standort „Immer“ fehlt" }
-        return "Aufzeichnen und Vorschläge im Hintergrund (Beta)"
+        if app.detection.isEnabled { return app.detection.isAuthorizedAlways ? "Hintergrund-Erkennung aktiv" : "Standort „Immer“ fehlt" }
+        return "Aufzeichnen und Vorschläge im Hintergrund"
     }
 }
 

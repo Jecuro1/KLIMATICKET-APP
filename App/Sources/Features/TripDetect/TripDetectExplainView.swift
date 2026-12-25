@@ -1,7 +1,7 @@
 import SwiftUI
 import KlimaCore
 
-// MARK: tripdetect – the explanation screen of "Hintergrund-Erkennung (Beta)" (docs/TRIP_DETECTION.md §6). It says what happens,
+// MARK: tripdetect – the explanation screen of "Hintergrund-Erkennung" (docs/TRIP_DETECTION.md §6). It says what happens,
 // exactly what is stored and for how long, what never happens and where it fails. The feature is switched on only from here,
 // and the location permission is asked only after "Verstanden, einschalten".
 
@@ -44,7 +44,7 @@ struct TripDetectExplainView: View {
                                   "Nicht jede Fahrt wird erkannt: iOS meldet Aufenthalte und Ortswechsel nach eigenem Ermessen. Für eine sichere Erfassung gibt es „Fahrt aufzeichnen“.",
                                   "Die Erkennung braucht den Standortzugriff „Immer“ und etwas Akku. Im Erkennungs-Protokoll siehst du, warum etwas vorgeschlagen wurde oder nicht."])
                         .reveal(order: 4)
-                    Text("Beta: genaue Trefferquote und Akkuverbrauch lassen sich nur im Alltag auf dem iPhone beurteilen. Das Erkennungs-Protokoll in den Einstellungen hilft dabei.")
+                    Text("Wie viele Fahrten erkannt werden und wie viel Akku das braucht, hängt von deinem Alltag ab. Das Erkennungs-Protokoll in den Einstellungen zeigt, was erkannt wurde.")
                         .font(.footnote)
                         .foregroundStyle(Theme.textSecondary)
                         .padding(.horizontal, Theme.Spacing.xxs)
@@ -75,7 +75,7 @@ struct TripDetectExplainView: View {
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            Kicker(text: "Beta", color: Theme.summitText)
+            Kicker(text: "Optional", color: Theme.summitText)
             Text("Fahrten automatisch erkennen")
                 .font(Theme.Typography.heroTitle)
                 .foregroundStyle(Theme.textPrimary)

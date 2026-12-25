@@ -271,7 +271,7 @@ public enum FeatureRegistry {
                                             when: "wenn du die Störungen öffnest – \(liveAsk)")])
         case .tripDetection:
             return FeatureDescriptor(
-                id: id, title: "Hintergrund-Erkennung", line: "Schlägt Fahrten aus Aufenthalten an Haltestellen vor (Beta)",
+                id: id, title: "Hintergrund-Erkennung", line: "Schlägt Fahrten aus Aufenthalten an Haltestellen vor",
                 group: .capture, storage: .wrapped(place: "Einstellungen › Fahrten erkennen"), control: .ownPage,
                 dependencies: [], usesLiveData: false,
                 offEffect: "Vorschläge kommen nur aus „Fahrt aufzeichnen“.",

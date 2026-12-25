@@ -4,7 +4,7 @@ import UIKit
 import UserNotifications
 import KlimaCore
 
-// "Hintergrund-Erkennung (Beta)" – docs/TRIP_DETECTION.md. Off by default; switched on only through the explanation screen.
+// "Hintergrund-Erkennung" – docs/TRIP_DETECTION.md. Off by default; switched on only through the explanation screen.
 //
 // What it does: with "Immer" location access it collects COARSE data – significant location changes (cell-tower level), visits
 // (iOS tells when you stayed somewhere) and geofence enter/exit at the stations you use most (up to 20) – into a rolling buffer

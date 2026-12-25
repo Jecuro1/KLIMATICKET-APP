@@ -856,7 +856,7 @@ private enum OnbLegalDocument: String, Identifiable {
 
     var text: String {
         switch self {
-        case .terms: Copy.disclaimer
+        case .terms: Copy.terms + "\n\n" + Copy.disclaimer
         case .privacy: Copy.privacy
         }
     }

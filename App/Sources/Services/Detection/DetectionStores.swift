@@ -94,7 +94,7 @@ enum DetectionLogStore {
 
 /// The switches of the detection (UserDefaults, this device only).
 enum DetectionDefaults {
-    /// Hintergrund-Erkennung (Beta). A new key: the earlier geofence switch ("detection.enabled") does not carry over, because
+    /// Hintergrund-Erkennung. A new key: the earlier geofence switch ("detection.enabled") does not carry over, because
     /// the new mode keeps positions on the device and needs the explanation screen first.
     static let backgroundEnabled = "tripdetect.background.enabled"
     /// The explanation screen was confirmed ("Verstanden, einschalten").

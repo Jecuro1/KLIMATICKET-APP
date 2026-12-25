@@ -11,7 +11,7 @@ Regeln, Zahlen, Texte und Oberflächen sind getestet; Treffsicherheit, Akkuverbr
 
 ## 1. Die zwei Modi
 
-| | Modus A „Fahrt aufzeichnen“ | Modus B „Hintergrund-Erkennung (Beta)“ |
+| | Modus A „Fahrt aufzeichnen“ | Modus B „Hintergrund-Erkennung“ |
 |---|---|---|
 | Wer startet | du, mit einem Knopf (Fahrten-Tab › Aufzeichnen) | niemand – läuft still, wenn du es eingeschaltet hast |
 | Standort | genau (GPS), **nur solange die Aufzeichnung läuft**, auch im Hintergrund (blaue Anzeige) | grob (Mobilfunk-Ebene), Zugriff „Immer“ |
@@ -65,7 +65,7 @@ Die Zahlen (`RecordingSession`, KlimaCore):
 Der **Wert** kommt nicht aus der aufgezeichneten Strecke, sondern genau wie bei einer getippten Fahrt aus Start, Ziel und Mittel
 (§5) – sonst wäre dieselbe Fahrt je nach Erfassungsweg unterschiedlich viel wert.
 
-## 3. Modus B – Hintergrund-Erkennung (Beta)
+## 3. Modus B – Hintergrund-Erkennung
 
 ### Quellen (`TripDetectionService`)
 - **Bedeutende Ortswechsel** (`startMonitoringSignificantLocationChanges`): grobe Punkte, wenige pro Fahrt.

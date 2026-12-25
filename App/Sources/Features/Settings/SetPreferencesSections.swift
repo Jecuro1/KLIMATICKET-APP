@@ -19,14 +19,14 @@ struct SetCaptureSection: View {
             Group {
                 homeStationRow
                 favoritesRow
-                // MARK: tripdetect – Fahrt aufzeichnen and the opt-in Hintergrund-Erkennung (Beta) live on their own page.
+                // MARK: tripdetect – Fahrt aufzeichnen and the opt-in Hintergrund-Erkennung live on their own page.
                 TripDetectEntryRow()
             }
             .listRowBackground(Theme.surface)
         } header: {
             SetSectionHeader(title: "Fahrten erfassen")
         } footer: {
-            SetFooter(text: "Fahrten aufzeichnen oder – optional, als Beta – im Hintergrund erkennen lassen. Vorschläge werden nie ohne dein Okay erfasst, der Standort bleibt auf deinem iPhone.")
+            SetFooter(text: "Fahrten aufzeichnen oder, wenn du willst, im Hintergrund erkennen lassen. Vorschläge werden nie ohne dein Okay erfasst, der Standort bleibt auf deinem iPhone.")
         }
     }
 

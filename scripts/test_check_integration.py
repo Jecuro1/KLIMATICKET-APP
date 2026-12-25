@@ -357,6 +357,22 @@ let a = 3
         self.write("App/Sources/Plain.swift", 'struct Plain {\n    let title: LocalizedStringResource = "Auf dem iPhone"\n}\n')
         self.assertEqual(self.problems(), [])
 
+    # --- no Beta on the App Store ---------------------------------------------------------------------------
+
+    def test_a_text_that_says_beta_fails(self):
+        self.write("App/Sources/Plain.swift", 'import SwiftUI\n// (Beta) in a comment\n/* Beta */\nlet url = "itms-beta://"\nlet name = "Betastraße, Alphabeta"\n')
+        self.assertEqual(self.problems(), [])
+        self.write("App/Sources/Plain.swift", 'let title = "Erkennung"\nlet text = """\n    Diese Funktion\n    ist eine Beta.\n    """\n')
+        self.write("Packages/KlimaCore/Sources/KlimaCore/Hub.swift", 'let line = "Schlägt vor (Beta)"   // the hub\n')
+        self.write("Packages/KlimaCore/Tests/KlimaCoreTests/HubTests.swift", 'let line = "Beta"\n')
+        found = self.problems()
+        self.assertEqual([line.split(": ")[0] for line in found],
+                         ["[beta] App/Sources/Plain.swift:4", "[beta] Packages/KlimaCore/Sources/KlimaCore/Hub.swift:1"], found)
+
+    def test_a_permission_text_that_says_beta_fails(self):
+        self.write("project.yml", '# Beta in a comment\nNSCalendarsFullAccessUsageDescription: "Vorschläge"\nNSLocationWhenInUseUsageDescription: "Erkennung (Beta)"\n')
+        self.assertEqual([line.split(": ")[0] for line in self.problems() if line.startswith("[beta]")], ["[beta] project.yml:3"])
+
     # --- privacy manifests ---------------------------------------------------------------------------------
 
     def test_a_missing_or_broken_privacy_manifest_fails(self):

@@ -16,6 +16,8 @@
    leaves it empty for the sideload build; an `#if` names a condition that exists (a typo is never true, its code would stay in the
    store build), and the packages do not ask for one (Xcode compiles them without)
  - no text of an App Intent names a product of Apple: App Store Connect refuses the whole build for it, after the upload (ITMS-90626)
+ - no text of the app calls something a Beta: App Review Guideline 2.2, "Demos, betas, and trial versions of your app don't belong on
+   the App Store" (docs/APP_STORE_PLAN.md, T6)
  - the privacy manifests of the app and the widget extension (scripts/privacy_manifest.py): there, in the target, valid for Apple, and
    they name exactly the required-reason APIs the code uses – an API without a reason stops the upload
  - the widget extension and the code it shares with the app never reach the network: no URLSession, URLRequest,
@@ -347,6 +349,48 @@ def intent_text_problems(root=ROOT):
     return problems
 
 
+BETA = re.compile(r'(?<![\w-])Beta(?![\w])')
+
+
+def string_literals(src):
+    """(index, literal) of every string literal of the code; comments do not count."""
+    i = 0
+    while i < len(src):
+        if src.startswith("//", i):
+            i = src.find("\n", i) if "\n" in src[i:] else len(src)
+        elif src.startswith("/*", i):
+            depth, i = 1, i + 2
+            while i < len(src) and depth:
+                step = {"/*": 1, "*/": -1}.get(src[i:i + 2], 0)
+                depth, i = depth + step, i + (2 if step else 1)
+        elif src[i] == '"' or (src[i] == "#" and RAW_START.match(src, i)):
+            end = _scan_string(src, i)[0]
+            yield i, src[i:end]
+            i = end
+        else:
+            i += 1
+
+
+def beta_problems(root=ROOT):
+    """One message per text of the app, or permission text, that says Beta."""
+    problems, why = [], "App Review Guideline 2.2 – say what it cannot do instead"
+    packages = [f"Packages/{name}/Sources" for name in sorted(os.listdir(os.path.join(root, "Packages")))] if os.path.isdir(os.path.join(root, "Packages")) else []
+    for path in swift_files("App/Sources", "Shared", "Widgets/Sources", *packages, root=root):
+        src = read_text(path)
+        if not BETA.search(src):
+            continue
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        for at, literal in string_literals(src):
+            word = BETA.search(literal)
+            if word:
+                problems.append(f"[beta] {rel}:{src.count(chr(10), 0, at + word.start()) + 1}: a text of the app says „Beta“ ({why})")
+    project = os.path.join(root, "project.yml")
+    for number, line in enumerate(read_text(project).split("\n") if os.path.exists(project) else [], 1):
+        if "UsageDescription" in line and BETA.search(line):
+            problems.append(f"[beta] project.yml:{number}: a permission text says „Beta“ ({why})")
+    return problems
+
+
 # {folder of the bundle's PrivacyInfo.xcprivacy: where its code comes from}. The packages are linked into the binaries, so what they use
 # counts for the bundle (the widget extension links KlimaCore only, project.yml).
 PRIVACY_BUNDLES = {
@@ -548,6 +592,7 @@ def run_checks(root=ROOT, contract=None, allow=None):
     problems += appstore_workflow_problems(root)
     problems += flavor_problems(root)
     problems += intent_text_problems(root)
+    problems += beta_problems(root)
     problems += privacy_problems(root)
     return problems
 

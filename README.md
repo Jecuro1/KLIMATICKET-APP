@@ -62,7 +62,7 @@ Bedienung, Frost-Karten für Inhalte.
   bleiben (Sicher, Wird knapper, Wackelt, Wahrscheinlich verpasst, Verpasst, Fällt aus), mit Fußweg, Gleis und Trend, und wenn es eng
   wird die nächsten Verbindungen ab dem Umstiegsbahnhof. Dieselbe Zahl wie im Verbindungsdetail; nur bei offener App; noch nicht auf
   einem iPhone geprüft ([docs/CONNECTION_GUARD.md](docs/CONNECTION_GUARD.md))
-- **Fahrten erkennen** – „Fahrt aufzeichnen“ (genau, mit Live-Karte und Live Activity) und die optionale **Hintergrund-Erkennung (Beta)**:
+- **Fahrten erkennen** – „Fahrt aufzeichnen“ (genau, mit Live-Karte und Live Activity) und die optionale **Hintergrund-Erkennung**:
   Vorschläge mit ehrlichem Etikett (Vielleicht, Wahrscheinlich, Sicher) in der Übersicht, nie ohne dein Okay erfasst; grobe Standortpunkte
   höchstens 36 Stunden nur auf dem iPhone ([docs/TRIP_DETECTION.md](docs/TRIP_DETECTION.md), mit Geräte-Checkliste und den Grenzen)
 - **Pendel-Modus** – deine Stammstrecke (aus deinen Fahrten erkannt, aus „Meine Routen“ oder zwei Stationen): vor der Abfahrt die nächsten
