@@ -5,7 +5,8 @@ name: App-Store-Variante prüfen
 # iPhone only, no address of a service the variant lacks, leftover texts). Nothing is uploaded. docs/APP_STORE_PLAN.md, T1.
 #   • "[store-build]" in the commit message of a push checks the variant store, "[store-build:intern]" the variant intern, both tags
 #     check both (ios.yml calls this file)
-#   • by hand: Actions › App-Store-Variante prüfen › Run workflow – only this one job runs
+#   • by hand: Actions › App-Store-Variante prüfen › Run workflow – only this one job runs. With „screens“ it also takes pictures of the
+#     variant (demo data, light and dark) from a Debug simulator build with the same conditions – the only build that has the scenes
 # On Linux, faster, without the bundle: tools/typecheck/run.sh --define "$(python3 scripts/appstore_flavor.py store)"
 
 on:
@@ -21,6 +22,10 @@ on:
         type: choice
         options: [store, intern]
         default: store
+      screens:
+        description: "Auch Bildschirmfotos der Variante aufnehmen, z. B. onboarding,settings,settingsEnd (leer = keine)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -29,7 +34,7 @@ jobs:
   check:
     name: Bauen und prüfen (unsigniert)
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
@@ -98,3 +103,31 @@ jobs:
         run: |
           python3 scripts/check_appstore_build.py --app build/store/Build/Products/Release-iphoneos/KlimaBilanz.app \
             --conditions "$COND" --build-log build/store-build.log --allow-pending
+
+      # After the check, so that a picture that fails says nothing about the variant's build.
+      - name: Bildschirmfotos der Variante
+        if: github.event_name == 'workflow_dispatch' && inputs.screens != ''
+        env:
+          SCREENS_INPUT: ${{ inputs.screens }}
+        run: |
+          set -euo pipefail
+          SETTINGS=(); while IFS= read -r LINE; do SETTINGS+=("$LINE"); done < build/flavor-settings.txt
+          UDID=$(python3 scripts/pick_simulator.py)
+          xcodebuild build \
+            -project KlimaBilanz.xcodeproj -scheme KlimaBilanz -configuration Debug \
+            -sdk iphonesimulator -destination "id=$UDID" \
+            -derivedDataPath build/sim \
+            "${SETTINGS[@]}" \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
+            > build/sim-build.log 2>&1 || { grep -E "error:" build/sim-build.log | sort -u | head -60; tail -20 build/sim-build.log; exit 1; }
+          SCREENS=$(printf '%s' "$SCREENS_INPUT" | tr ',' ' ')
+          export SCREENS
+          bash scripts/capture_screenshots.sh "$UDID" build/sim/Build/Products/Debug-iphonesimulator/KlimaBilanz.app shots
+
+      - name: Bildschirmfotos hochladen
+        if: github.event_name == 'workflow_dispatch' && inputs.screens != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: variant-screens-${{ inputs.variant }}
+          path: shots
+          retention-days: 14
