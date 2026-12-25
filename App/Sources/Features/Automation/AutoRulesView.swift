@@ -109,9 +109,17 @@ struct AutoRulesView: View {
         } footer: {
             // The background refresh of „Live verfolgen“ is the one moment a rule speaks while the app is neither open nor
             // delivering a planned notice – said here, so the promise above is the whole truth.
-            SetFooter(text: AutoText.honestyLine + " Verspätungsregeln lesen dazu die Antworten von „Live verfolgen“, auch im Hintergrund. Sie schreiben nie Fahrten und fragen nichts im Netz ab.")
+            SetFooter(text: AutoText.honestyLine + Self.delayRules + " Sie schreiben nie Fahrten und fragen nichts im Netz ab.")
         }
     }
+
+    #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+    private static let delayRules = ""
+    private static let needPermission = "Regeln mit Termin brauchen"
+    #else
+    private static let delayRules = " Verspätungsregeln lesen dazu die Antworten von „Live verfolgen“, auch im Hintergrund."
+    private static let needPermission = "Regeln mit Termin und Verspätungsregeln brauchen"
+    #endif
 
     /// „nächste: heute 19:00 · Abendcheck“ – the soonest planned notice of all rules.
     private var nextText: String? {
@@ -180,7 +188,7 @@ struct AutoRulesView: View {
                                         opensSettings: true))
             case .notDetermined where needsNotices:
                 lines.append(NoticeLine(id: "ask", symbol: "questionmark.circle", tint: Theme.textSecondary,
-                                        text: "Regeln mit Termin und Verspätungsregeln brauchen die Erlaubnis für Mitteilungen. iOS fragt danach, wenn du eine davon einschaltest."))
+                                        text: Self.needPermission + " die Erlaubnis für Mitteilungen. iOS fragt danach, wenn du eine davon einschaltest."))
             default:
                 break
             }
@@ -243,7 +251,7 @@ struct AutoRulesView: View {
 
     private var templatesSection: some View {
         Section {
-            ForEach(AutoTemplates.all) { template in
+            ForEach(AutoTemplates.offered) { template in
                 Toggle(isOn: Binding(get: { isOn(template) }, set: { setTemplate(template, $0) })) {
                     Label {
                         VStack(alignment: .leading, spacing: 2) {

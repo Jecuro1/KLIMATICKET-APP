@@ -109,6 +109,7 @@ struct AssistantBalanceSheet: View {
     }
 }
 
+#if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
 // MARK: - Suche in Worten (planner)
 
 /// The entry in the planner: a glass capsule above the route slots.
@@ -353,3 +354,4 @@ struct AssistantRouteHint: View {
         .accessibilityElement(children: .contain)
     }
 }
+#endif

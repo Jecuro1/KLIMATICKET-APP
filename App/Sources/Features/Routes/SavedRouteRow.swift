@@ -1,11 +1,13 @@
 import SwiftUI
 import KlimaCore
 
-/// One saved route in the list: mode, name, the route line, the schedule, the next cached departure, fare and CO₂.
+/// One saved route in the list: mode, name, the route line, the schedule, the next cached departure (with live data), fare and CO₂.
 struct SavedRouteRow: View {
     let route: FavoriteRouteEntity
+    #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
     /// The connection cache the list read once for all rows (`SavedRouteDepartures.currentCache`).
     let cache: WidgetConnectionCache?
+    #endif
     @Environment(AppState.self) private var app
 
     var body: some View {
@@ -25,7 +27,9 @@ struct SavedRouteRow: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.accentText)
                 }
+                #if !NOLIVE
                 departureLine
+                #endif
             }
             Spacer(minLength: Theme.Spacing.xs)
             VStack(alignment: .trailing, spacing: 3) {
@@ -48,6 +52,7 @@ struct SavedRouteRow: View {
         .accessibilityElement(children: .combine)
     }
 
+    #if !NOLIVE
     @ViewBuilder private var departureLine: some View {
         if !route.viaRaw.isEmpty || route.isCombo {
             Text("Live-Abfahrten gibt es für Strecken mit Zwischenhalt nicht")
@@ -73,6 +78,7 @@ struct SavedRouteRow: View {
     private func departure(_ connection: WidgetConnection) -> Date {
         connection.realtime ?? connection.planned
     }
+    #endif
 
     /// The fare of one log of the route: both directions for a return trip (`valuePerLog`).
     private var fareText: String {

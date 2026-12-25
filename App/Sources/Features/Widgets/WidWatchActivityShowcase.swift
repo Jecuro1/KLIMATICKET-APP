@@ -17,7 +17,9 @@ struct WidWatchActivityShowcase: View {
                 VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                     header
                     featured
+                    #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
                     states
+                    #endif
                     footnote
                 }
                 .padding(.horizontal, Theme.Spacing.screen)
@@ -38,21 +40,32 @@ struct WidWatchActivityShowcase: View {
                 .foregroundStyle(Theme.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             // MARK: review-smartwidgets – "kann": the watch behaviour is Apple's documentation, not tried on a sideloaded build
-            Text("Läuft „Unterwegs“ oder „Live verfolgen“, kann deine gekoppelte Apple Watch die Fahrt im Smart Stack zeigen – ganz ohne eigene Watch-App.")
+            Text("Läuft \(Self.activities), kann deine gekoppelte Apple Watch die Fahrt im Smart Stack zeigen – ganz ohne eigene Watch-App.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    /// One watch with the followed train in front.
+    #if NOLIVE
+    private static let activities = "„Unterwegs“"
+    #else
+    private static let activities = "„Unterwegs“ oder „Live verfolgen“"
+    #endif
+
+    /// One watch with the followed train in front (without live data: your own ride).
     private var featured: some View {
         WidWatchFrame(time: now) {
+            #if NOLIVE
+            RideSmallActivityView(attributes: ride, state: rideState, isStale: false)
+            #else
             FollowSmallActivityView(attributes: follow, state: followStates[0].state, isStale: false)
+            #endif
         }
         .frame(maxWidth: .infinity)
     }
 
+    #if !NOLIVE
     private var states: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             Text("So sieht es unterwegs aus")
@@ -83,6 +96,7 @@ struct WidWatchActivityShowcase: View {
             WidWatchCard { content() }
         }
     }
+    #endif
 
     private var footnote: some View {
         Label {
@@ -99,6 +113,7 @@ struct WidWatchActivityShowcase: View {
 
     // MARK: Demo data
 
+    #if !NOLIVE
     private var follow: FollowActivityAttributes {
         FollowActivityAttributes(tripID: "demo-watch", lineName: "RJX 66", boardingName: "Salzburg Hbf",
                                  alightName: "Wien Hauptbahnhof",
@@ -121,6 +136,7 @@ struct WidWatchActivityShowcase: View {
             ("Fällt aus", FollowLiveState(stage: .cancelled, updatedAt: now), false),
         ]
     }
+    #endif
 
     private var ride: RideActivityAttributes {
         RideActivityAttributes(rideID: UUID(), fromName: "St. Anton am Arlberg", toName: "Innsbruck Hauptbahnhof",

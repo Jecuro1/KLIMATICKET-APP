@@ -6,6 +6,7 @@ import KlimaCore
 // countdown of "Nächste Verbindung" and "Abfahrten", and the rectangular "Ticket-Restzeit". Vibrant like every lock-screen
 // widget: no colours of their own, the key figure is `widgetAccentable()`, and every figure has a spoken label.
 
+#if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
 /// The next departure as a ring that empties over the last 45 minutes before the train leaves (the system runs it by
 /// itself, `ProgressView(timerInterval:)`), with the departure time in the middle and the delay under it.
 struct WidDepartureRing: View {
@@ -89,6 +90,7 @@ struct WidDepartureRing: View {
         min(max(departure.timeIntervalSince(now) / window, 0), 1)
     }
 }
+#endif
 
 /// "Ticket-Restzeit" in a lock-screen row: the days left as the key figure, the last day and a slim bar of the year.
 struct WidTicketRemainingRectangular: View {

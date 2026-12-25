@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 
 // MARK: review-uebersicht – „Live verfolgen“ in the tab bar accessory only while a follow runs (as RootView's comment always said).
@@ -24,3 +25,4 @@ private struct LiveFollowAccessoryVisibility: ViewModifier {
         }
     }
 }
+#endif

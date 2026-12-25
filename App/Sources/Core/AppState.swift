@@ -3,8 +3,11 @@ import SwiftData
 import KlimaCore
 
 enum AppTab: String, Hashable, CaseIterable {
+    case overview, trips, stats, ticket
+    #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3: without live data there are four tabs
     // MARK: planner – the iOS 26 search-role tab is „Fahrplan“; „Fahrt erfassen“ moved into the toolbars.
-    case overview, trips, stats, ticket, planner
+    case planner
+    #endif
 
     var title: String {
         switch self {
@@ -12,7 +15,9 @@ enum AppTab: String, Hashable, CaseIterable {
         case .trips: "Fahrten"
         case .stats: "Statistik"
         case .ticket: "Ticket"
+        #if !NOLIVE
         case .planner: "Fahrplan"
+        #endif
         }
     }
 
@@ -22,7 +27,9 @@ enum AppTab: String, Hashable, CaseIterable {
         case .trips: "tram.fill"
         case .stats: "chart.bar.fill"
         case .ticket: "ticket.fill"
+        #if !NOLIVE
         case .planner: "magnifyingglass"
+        #endif
         }
     }
 }
@@ -96,9 +103,11 @@ final class AppState {
     let tariffs: TariffService
     let notifications: NotificationService
     let detection: TripDetectionService
+    #if !NOLIVE
     // MARK: planner – live data (consent, kill switch, services) and the Fahrplan model.
     let live: LiveDataService
     let planner: PlannerModel
+    #endif
     /// The on-device assistant (docs/LOCAL_AI.md): asked only in the foreground, rule-based fallbacks everywhere.
     let assistant: LocalAssistant
 
@@ -141,13 +150,15 @@ final class AppState {
         #endif
         self.notifications = NotificationService()
         self.detection = TripDetectionService()
+        let appSettings = self.settings
+        #if !NOLIVE
         // MARK: planner – nothing is built or requested here: the live stack is created on first use and only talks to the
         // network with the user's consent (LiveDataService).
-        let appSettings = self.settings
         let live = LiveDataService(appConfig: AppConfig.shared, settings: appSettings, catalog: initialCatalog,
                                    stations: { bundled.stations.value }, relations: { relationsHolder.current })   // MARK: tarifstand
         self.live = live
         self.planner = PlannerModel(live: live, stations: { bundled.stations.value }, settings: appSettings)
+        #endif
         self.assistant = LocalAssistant(settings: appSettings)   // MARK: ai
         LaunchTrace.mark("state.services")
         // MARK: tripdetect – location events relaunch the app in the background, without UI: so the detection resolves the station
@@ -161,7 +172,9 @@ final class AppState {
             guard let self, let container = AppDelegate.container else { return nil }
             return Repository(context: container.mainContext, app: self)
         }
+        #if !NOLIVE
         detection.liveProvider = { [weak self] in self?.live }
+        #endif
         // MARK: tripdetect – a recording that ends by itself (forgotten, 12 hours, location permission taken away) may end with the screen
         // closed and the app in the background: it files its proposal in the inbox like a stopped one. (Touching `TripRecorder.shared`
         // here also ends a "Aufzeichnung läuft" Live Activity that a killed process left behind, at every launch.)
@@ -169,7 +182,9 @@ final class AppState {
             guard let self, let container = AppDelegate.container else { return nil }
             return Repository(context: container.mainContext, app: self).insertRecordingCandidate(proposal)
         }
+        #if !NOLIVE
         PlannerIntentHost.app = self   // MARK: planner – Siri and Shortcuts answer from this state
+        #endif
     }
 
     var estimator: FareEstimator { FareEstimator(catalog: catalog, relations: relations) }
@@ -202,8 +217,10 @@ final class AppState {
 
     func reloadCatalog() {
         catalog = tariffs.currentCatalog()
+        #if !NOLIVE
         let catalog = self.catalog
         Task { await live.catalogDidChange(catalog) }   // MARK: planner
+        #endif
     }
 
     /// Called once at launch and when returning to foreground. Concurrent calls share one pass (no duplicate downloads).
@@ -219,7 +236,9 @@ final class AppState {
             #if !APPSTORE
             await self.updates.checkIfDue(force: false)
             #endif
+            #if !NOLIVE
             await self.live.refreshConfigIfDue(manifest: self.updateManifest)   // MARK: planner
+            #endif
         }
         remoteRefresh = task
         await task.value
@@ -405,6 +424,7 @@ final class AppSettings {
     var localAIEnabled: Bool { didSet { defaults.set(localAIEnabled, forKey: "localAIEnabled") } }
     var selectedTicketID: UUID? { didSet { defaults.set(selectedTicketID?.uuidString, forKey: "selectedTicketID") } }
     var celebratedBreakEvenTicketIDs: [String] { didSet { defaults.set(celebratedBreakEvenTicketIDs, forKey: "celebratedBreakEven") } }
+    #if !NOLIVE
     // MARK: planner – live data (docs/OEBB_LIVE.md §E4). Nothing is sent before `liveConsentRaw` is "granted".
     /// "undecided" · "granted" · "declined" (`LiveDataService.Consent`).
     var liveConsentRaw: String { didSet { defaults.set(liveConsentRaw, forKey: "liveConsent") } }
@@ -415,6 +435,7 @@ final class AppSettings {
     /// „Live-Mitteilungen“ for „Live verfolgen“ (docs/OEBB_LIVE.md §R8). Off by default; stored by FollowNoticeStore so
     /// the background refresh reads the same switches.
     var followNotices: FollowNoticeSettings { didSet { FollowNoticeStore.save(followNotices, defaults: defaults) } }
+    #endif
 
     enum Appearance: String, CaseIterable, Identifiable {
         case system, light, dark
@@ -439,9 +460,11 @@ final class AppSettings {
         localAIEnabled = defaults.object(forKey: "localAIEnabled") as? Bool ?? true
         selectedTicketID = defaults.string(forKey: "selectedTicketID").flatMap(UUID.init(uuidString:))
         celebratedBreakEvenTicketIDs = defaults.stringArray(forKey: "celebratedBreakEven") ?? []
+        #if !NOLIVE
         liveConsentRaw = defaults.string(forKey: "liveConsent") ?? "undecided"   // MARK: planner
         liveTimetableEnabled = defaults.object(forKey: "liveTimetableEnabled") as? Bool ?? true
         livePricesEnabled = defaults.object(forKey: "livePricesEnabled") as? Bool ?? true
         followNotices = FollowNoticeStore.load(defaults)
+        #endif
     }
 }

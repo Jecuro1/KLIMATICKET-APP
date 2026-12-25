@@ -123,9 +123,11 @@ struct RootView: View {
         .featureLinkHost()  // MARK: funktionen – a link to a hidden feature opens its row in Funktionen (docs/FUNCTIONS_HUB.md)
         .task {
             LaunchTrace.mark("root.task")
+            #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
             await app.live.start()   // MARK: planner – cached config, connectivity and (with consent) the remote kill switch
             // MARK: follow – a saved "Live verfolgen" comes back (only with consent and not in demo/screenshot runs)
             if !LaunchMode.isSandboxed { LiveFollowTracker.shared.restoreIfNeeded(live: app.live) }
+            #endif
             // All Austrian stops + localities (places.bin): built once off the main thread, then every station
             // search (StationIndex façade) covers all ~40.000 stops.
             PlaceIndexLoader.shared.preload()
@@ -164,7 +166,9 @@ struct RootView: View {
                 }
                 // Cheap, and needed on every activation: quick logs and "Fahrt erfassen" from Control Center / widgets.
                 handleExternalRequests()
+                #if !NOLIVE
                 ExitAlarmService.shared.sceneBecameActive()   // MARK: exitalarm – the clock ran while the app slept
+                #endif
                 AutoRunner.shared.sceneBecameActive(context: context, app: app)   // MARK: automation – log what iOS delivered, plan again
                 Task { await CommuteLogQueue.ingest(context: context, app: app) }   // MARK: commute – Siri's queued „Pendelfahrt erfassen“
                 // MARK: routes – reminders of routes that are gone (deleted here or on another device) do not fire
@@ -174,11 +178,13 @@ struct RootView: View {
                     let weekTrips = Repository(context: context, app: app).liveTrips().map(\.record)
                     Task { await app.refreshWeeklySummary(trips: weekTrips) }
                 }
+                #if !NOLIVE
                 // MARK: widgets – the station list (offline) and, with consent and at most every 15 min, the live caches
                 let favorites = Repository(context: context, app: app).liveFavorites()
                 WidgetCacheSync.stationsDidChange(favorites: favorites, homeStationID: app.settings.homeStationID, stations: app.stations)
                 Task { await WidgetCacheSync.refreshLive(live: app.live, favorites: favorites, stations: app.stations,
                                                          homeStationID: app.settings.homeStationID) }
+                #endif
                 guard returnedFromBackground else { return }
                 returnedFromBackground = false
                 Task { await refreshAfterReturn() }
@@ -286,7 +292,9 @@ struct RootView: View {
         if added > 0 {
             app.showToast("checkmark.circle.fill", added == 1 ? "Fahrt erfasst" : "\(added) Fahrten erfasst", "über Widget oder Siri")
         }
+        #if !NOLIVE
         WidgetCacheSync.consumeLiveFollowRequest(app: app)   // MARK: widgets – Live verfolgen on / off from the control
+        #endif
         if AppGroup.defaults.bool(forKey: OpenAddTripIntent.pendingKey) {
             AppGroup.defaults.removeObject(forKey: OpenAddTripIntent.pendingKey)
             app.presentAddTripFromOutside()
@@ -325,6 +333,7 @@ struct RootView: View {
             }
         case "tab":
             if let tab = AppTab(rawValue: url.lastPathComponent) { app.selectedTab = tab }
+        #if !NOLIVE   // without live data these links just open the app
         // MARK: planner – klimabilanz://plan?from=<stationID|name>&to=<stationID|name>&at=<ISO8601>&arr=0|1 · klimabilanz://board?station=<id>
         case "plan":
             guard let link = PlannerLink.parse(url) else { return }   // from + to required; via stops, at, arr
@@ -337,6 +346,7 @@ struct RootView: View {
         case "radar":
             app.selectedTab = .planner
             app.planner.radarRequested = true
+        #endif
         #if !APPSTORE
         case "update":
             Task { await app.updates.checkIfDue(force: true) }
@@ -373,7 +383,8 @@ struct RootView: View {
     }
 }
 
-/// The main interface: Liquid Glass tab bar; the last tab is the search-role „Fahrplan“ (docs/OEBB_LIVE.md §E1).
+/// The main interface: Liquid Glass tab bar; the last tab is the search-role „Fahrplan“ (docs/OEBB_LIVE.md §E1) – where the build
+/// has live data.
 struct MainTabView: View {
     @Environment(AppState.self) private var app
 
@@ -393,15 +404,19 @@ struct MainTabView: View {
             Tab(AppTab.ticket.title, systemImage: AppTab.ticket.symbol, value: AppTab.ticket) {
                 TicketView()
             }
+            #if !NOLIVE
             Tab(AppTab.planner.title, systemImage: AppTab.planner.symbol, value: AppTab.planner,
                 role: PlannerModel.navigationStyle == .searchTab ? .search : nil) {
                 PlannerRootView()
             }
+            #endif
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        #if !NOLIVE
         .plannerTabSearch()   // MARK: planner
         // MARK: scotty – „Live verfolgen“: the active trip above the tab bar (shown only while a follow runs)
         .liveFollowAccessory(LiveFollowTracker.shared)   // MARK: review-uebersicht – no empty glass capsule while nothing is followed
+        #endif
     }
 }
 
@@ -570,6 +585,7 @@ struct ScreenshotRouter: View {
             AIScreenshotHost(screen: aiScreen)
         case let siriScreen where SiriScreenshotHost.screens.contains(siriScreen):   // MARK: siri – Fragen an KlimaBilanz (demo year, no network)
             SiriScreenshotHost(screen: siriScreen)
+        #if !NOLIVE
         // MARK: map – the Scotty-style map with every layer on, zoomed to Wien (demo data, no network)
         case "mapLayers":
             RadarView(preset: .layers)
@@ -596,6 +612,7 @@ struct ScreenshotRouter: View {
         // MARK: scotty – Zug-Radar, Störungen, Live verfolgen (demo data, no network)
         case let scottyScreen where ScottyScreenshotHost.screens.contains(scottyScreen):
             ScottyScreenshotHost(screen: scottyScreen)
+        #endif
         // MARK: widgets – the widget track at widget sizes (DEBUG preview: same views, demo data, no network)
         #if DEBUG
         case let widgetScreen where WidgetPreviewHost.screens.contains(widgetScreen):
@@ -606,8 +623,10 @@ struct ScreenshotRouter: View {
         #endif
         case "liveActivityPreview":  // MARK: live
             NavigationStack { RideActivityPreviewView() }
+        #if !NOLIVE
         case let followScreen where FollowScreenshotHost.screens.contains(followScreen):  // MARK: follow – Live verfolgen states, Live Activity, notice settings
             FollowScreenshotHost(screen: followScreen)
+        #endif
         case "dashboardLive":  // MARK: live
             MainTabView().onAppear { RideActivityController.shared.showScreenshotRide(context: context, app: app) }
         // MARK: icons – Einstellungen › Darstellung › App-Symbol
@@ -623,6 +642,7 @@ struct ScreenshotRouter: View {
             .dynamicTypeSize(.accessibility3)
         case "hero":
             DesignSystemPreview()
+        #if !NOLIVE
         // MARK: planner – the Fahrplan with the demo timetable (PlannerScreenshotScene)
         // MARK: review-departures – the trip sheet of the first demo board row; the board at the largest text size (AX5)
         case "departuresTrip":
@@ -631,6 +651,7 @@ struct ScreenshotRouter: View {
             PlannerScreenshotScene(screen: "departures").dynamicTypeSize(.accessibility5)
         case let plannerScreen where PlannerScreenshotScene.screens.contains(plannerScreen):
             PlannerScreenshotScene(screen: plannerScreen)
+        #endif
         case "motionGallery", "motionGallery2", "motionGallery3", "motionCelebration": // MARK: motion – DEBUG builds only
             #if DEBUG
             if screen == "motionCelebration" {
@@ -679,9 +700,11 @@ struct ScreenshotRouter: View {
             RoutesScreenshotHost(screen: routesScreen)
         case let alarmsScreen where AlarmsScreenshotHost.screens.contains(alarmsScreen):
             AlarmsScreenshotHost(screen: alarmsScreen)
+        #if !NOLIVE
         // MARK: exitalarm – „Aussteige-Wecker“: sheet, location explanation, armed, approaching, fired, passed, settings (demo, no network)
         case let exitAlarmScreen where ExitAlarmScreenshotHost.screens.contains(exitAlarmScreen):
             ExitAlarmScreenshotHost(screen: exitAlarmScreen)
+        #endif
         // MARK: themes – Look & Feel: the screen, the palettes, the options, AX5, tabs in other palettes (demo data, no network)
         case let themeScreen where AppearanceScreenshotHost.screens.contains(themeScreen):
             AppearanceScreenshotHost(screen: themeScreen)
@@ -708,9 +731,11 @@ struct ScreenshotRouter: View {
         // MARK: data – Daten & Sicherung: hub, Exportieren, Sicherungen, the restore preview, the banner at AX5, the round trip (demo files, no network)
         case let dataScreen where DataHubScreenshotHost.screens.contains(dataScreen):
             DataHubScreenshotHost(screen: dataScreen)
+        #if !NOLIVE
         // MARK: radar2-anschluss – Anschluss-Wächter: every state, the alternatives, the accessory badge, AX5 (synthetic, no network)
         case let guardScreen where GuardScreenshotHost.screens.contains(guardScreen):
             GuardScreenshotHost(screen: guardScreen)
+        #endif
         case let dashScreen where DashLayoutScreenshotHost.screens.contains(dashScreen):   // MARK: uebersicht – Übersicht nach Maß: editor, figures, goals, Ruhig, AX5 (demo data)
             DashLayoutScreenshotHost(screen: dashScreen)
         default:

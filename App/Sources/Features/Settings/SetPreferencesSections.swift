@@ -267,6 +267,12 @@ struct SetNotificationsSection: View {
     @Query(filter: #Predicate<TicketEntity> { $0.deletedAt == nil }) private var tickets: [TicketEntity]
     @State private var status: UNAuthorizationStatus?
 
+    #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+    private static let alarmsSubtitle = "Erinnerungen und Verlauf"
+    #else
+    private static let alarmsSubtitle = "Erinnerungen, Live-Verfolgung, Verlauf"
+    #endif
+
     var body: some View {
         @Bindable var settings = app.settings
         Section {
@@ -275,7 +281,7 @@ struct SetNotificationsSection: View {
                 NavigationLink {
                     AlarmsView()
                 } label: {
-                    SetRowLabel(title: "Alle Alarme", subtitle: "Erinnerungen, Live-Verfolgung, Verlauf",
+                    SetRowLabel(title: "Alle Alarme", subtitle: Self.alarmsSubtitle,
                                 symbol: "bell.badge.fill", tint: Theme.gold)
                 }
                 .listRowBackground(Theme.surface)

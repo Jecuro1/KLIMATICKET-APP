@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import KlimaCore
 
@@ -29,3 +30,4 @@ final class ExitAlarmUserDefaultsStorage: ExitAlarmPersisting {
         defaults.set(data, forKey: Self.key)
     }
 }
+#endif

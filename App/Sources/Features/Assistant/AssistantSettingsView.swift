@@ -34,18 +34,22 @@ struct AssistantSettingsView: View {
             }
 
             Section {
+                #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
                 AssistantFeatureRow(symbol: "text.magnifyingglass", title: "Suche in Worten",
                                     detail: "„nächste Woche Freitag nach Innsbruck“ füllt den Planer aus. Du prüfst und suchst dann.",
                                     fallback: "Ohne KI erkennen die Regeln Ort, Tag, Uhrzeit und Rückfahrt.")
+                #endif
                 AssistantFeatureRow(symbol: "chart.line.uptrend.xyaxis", title: "Warum lohnt sich mein Ticket?",
                                     detail: "Erklärt die Bilanz auf der Übersicht mit deinen eigenen Zahlen.",
                                     fallback: "Ohne KI steht der Regeltext mit denselben Zahlen da.")
                 AssistantFeatureRow(symbol: "calendar.badge.clock", title: "Wochenrückblick",
                                     detail: "Ein kurzer Satz für die Sonntags-Mitteilung.",
                                     fallback: "Ohne KI steht der Rückblick aus den Regeln in der Mitteilung.")
+                #if !NOLIVE
                 AssistantFeatureRow(symbol: "clock.arrow.circlepath", title: "Strecken zur üblichen Zeit",
                                     detail: "Schlägt eine Strecke vor, die du um diese Uhrzeit oft fährst.",
                                     fallback: "Die Auswahl kommt immer aus den Regeln, die KI formuliert nur.")
+                #endif
             } header: {
                 SetSectionHeader(title: "Was die KI tut")
             } footer: {

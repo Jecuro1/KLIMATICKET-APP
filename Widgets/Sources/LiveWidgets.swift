@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import WidgetKit
 import SwiftUI
 import AppIntents
@@ -102,3 +103,4 @@ private struct DisruptionsEntryView: View {
             .widgetBrandBackground(family)
     }
 }
+#endif

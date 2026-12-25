@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import SwiftData
 import KlimaCore
@@ -192,3 +193,4 @@ extension ConnectionDetailView {
                                 transfer: transfer)
     }
 }
+#endif

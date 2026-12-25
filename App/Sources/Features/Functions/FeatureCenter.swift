@@ -36,7 +36,12 @@ final class FeatureCenter {
         settings = FeatureSettings.decode(defaults?.data(forKey: FeatureSettings.storageKey))
     }
 
+    #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+    /// Nothing asks live, so there is no such switch; what another build stored stays stored.
+    var offlineMode: Bool { false }
+    #else
     var offlineMode: Bool { settings.offlineMode }
+    #endif
 
     // MARK: Gate
 
@@ -44,25 +49,31 @@ final class FeatureCenter {
     func context(app: AppState) -> FeatureContext {
         let s = app.settings
         var wrapped: [FeatureID: Bool] = [
-            .liveTimetable: s.liveTimetableEnabled,
-            .livePrices: s.livePricesEnabled,
-            .followNotices: s.followNotices.isEnabled,
             .tripDetection: app.detection.isEnabled,
             .assistant: s.localAIEnabled,
             .renewalReminders: s.renewalRemindersEnabled,
             .weeklySummary: s.weeklySummaryEnabled,
             .haptics: s.hapticsEnabled,
             .officialLogos: LogoPackStore.shared.userEnabled,
-            // MARK: integrate-wave2 – the wave-2 features with a state of their own, read where they are stored. The Aussteige-Wecker
-            // has no switch: it is there whenever „Live verfolgen“ is (its row follows Fahrplan & Echtzeit and the Offline-Modus).
-            .exitAlarm: true,
+            // MARK: integrate-wave2 – the wave-2 features with a state of their own, read where they are stored.
             .commute: CommuteModel.shared.settings.isEnabled,
             .calendarSuggestions: CalendarSuggestionStore.shared.prefs.isEnabled,
             .automation: AutoStore.shared.book.isEnabled && AutoStore.shared.book.rules.contains(where: \.isEnabled),
             .autoBackup: AutoBackupService.shared.isEnabled,
         ]
+        #if NOLIVE
+        let live = FeatureLiveState.ready   // nothing asks
+        #else
+        wrapped[.liveTimetable] = s.liveTimetableEnabled
+        wrapped[.livePrices] = s.livePricesEnabled
+        wrapped[.followNotices] = s.followNotices.isEnabled
+        // The Aussteige-Wecker has no switch: it is there whenever „Live verfolgen“ is (its row follows Fahrplan & Echtzeit and the
+        // Offline-Modus).
+        wrapped[.exitAlarm] = true
+        let live = liveState(app.live)
+        #endif
         wrapped.merge(demoWrapped) { _, demo in demo }
-        return FeatureContext(wrapped: wrapped, live: liveState(app.live), notificationsBlocked: notificationsBlocked,
+        return FeatureContext(wrapped: wrapped, live: live, notificationsBlocked: notificationsBlocked,
                               build: AppFlavor.features)   // MARK: appstore
     }
 
@@ -73,6 +84,7 @@ final class FeatureCenter {
         if blocked != notificationsBlocked { notificationsBlocked = blocked }
     }
 
+    #if !NOLIVE
     /// The live layer as the hub tells it (the consent first, then the remote switch, then the connection).
     private func liveState(_ live: LiveDataService) -> FeatureLiveState {
         if live.isDemo { return .ready }
@@ -84,6 +96,7 @@ final class FeatureCenter {
         if live.config.killSwitch || !live.config.isEnabled(.oebbHafas) { return .remoteOff }
         return live.isOnline ? .ready : .noInternet
     }
+    #endif
 
     func status(_ id: FeatureID, app: AppState) -> FeatureStatus {
         FeatureGate.status(id, settings: settings, context: context(app: app))
@@ -104,8 +117,12 @@ final class FeatureCenter {
         }
         let s = app.settings
         switch id {
+        #if NOLIVE
+        case .liveTimetable, .livePrices: break   // no such rows (AppFlavor.features)
+        #else
         case .liveTimetable: app.live.setTimetableEnabled(on)
         case .livePrices: app.live.setPricesEnabled(on)
+        #endif
         case .assistant: s.localAIEnabled = on
         case .haptics: s.hapticsEnabled = on
         case .officialLogos:
@@ -129,12 +146,14 @@ final class FeatureCenter {
         }
     }
 
+    #if !NOLIVE
     /// Offline-Modus: live data and the automatic update check stop; the consent stays as it is.
     func setOfflineMode(_ on: Bool, app: AppState) {
         guard settings.offlineMode != on else { return }
         settings.offlineMode = on
         app.live.featureSwitchesChanged()
     }
+    #endif
 
     // MARK: Links
 

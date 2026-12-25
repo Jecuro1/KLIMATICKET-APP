@@ -4,8 +4,10 @@ import KlimaCore
 
 // Pendel-Modus (docs/COMMUTE.md §6): two Siri and Shortcuts actions. Neither makes a network request – nothing runs in the
 // background but „Live verfolgen“ (docs/OEBB_LIVE.md §2). „Wann fährt mein nächster Zug?“ reads the connections the card
-// fetched while the app was open (at most 15 minutes old) and otherwise answers from the plan, saying so.
+// fetched while the app was open (at most 15 minutes old) and otherwise answers from the plan, saying so. A build without live
+// data (NOLIVE, docs/APP_STORE_PLAN.md, T3) has only „Pendelfahrt erfassen“.
 
+#if !NOLIVE
 /// „Wann fährt mein nächster Zug?“ – time, delay and platform of the next connection on the Stammstrecke.
 struct CommuteNextIntent: AppIntent {
     static let title: LocalizedStringResource = "Nächster Pendelzug"
@@ -17,6 +19,7 @@ struct CommuteNextIntent: AppIntent {
         .result(dialog: "\(CommuteAnswer.next(now: Date()))")
     }
 }
+#endif
 
 /// „Pendelfahrt erfassen“ – logs the Stammstrecke for now: as a round trip when that is the remembered choice, else in the
 /// direction of the time of day.
@@ -47,6 +50,7 @@ struct CommuteLogIntent: AppIntent {
     }
 }
 
+#if !NOLIVE
 /// The sentence for „Wann fährt mein nächster Zug?“.
 @MainActor
 enum CommuteAnswer {
@@ -77,3 +81,4 @@ enum CommuteAnswer {
                                      now: now, calendar: .vienna, hint: liveOn ? .openApp : .liveOff)
     }
 }
+#endif

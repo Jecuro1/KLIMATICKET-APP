@@ -7,8 +7,12 @@ import KlimaCore
 /// The simulator cannot capture widgets, so these screens render the same SwiftUI views the widget extension renders, at
 /// widget sizes, with demo data (WidSamples / WidgetSnapshot.sample) and no network. DEBUG builds only.
 struct WidgetPreviewHost: View {
+    #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+    static let screens: Set<String> = ["widgetsGallery", "widgetsGalleryDark", "widgetsHeatmap", "widgetsLockScreen", "widgetsStandBy"]
+    #else
     static let screens: Set<String> = ["widgetsGallery", "widgetsGalleryDark", "widgetsNextConnection", "widgetsHeatmap",
                                        "widgetsLockScreen", "widgetsStandBy", "widgetsEquipment"]
+    #endif
 
     let screen: String
 
@@ -16,11 +20,13 @@ struct WidgetPreviewHost: View {
 
     var body: some View {
         switch screen {
+        #if !NOLIVE
         case "widgetsNextConnection":
             page() { nextConnectionTiles }
         // MARK: review-widgets – equipment on top of the page (the other tiles stay below the fold of a capture)
         case "widgetsEquipment":
             page() { equipmentTiles }
+        #endif
         case "widgetsHeatmap":
             page() { heatmapTiles }
         case "widgetsLockScreen":
@@ -73,6 +79,7 @@ struct WidgetPreviewHost: View {
                             BreakEvenWidgetView(snapshot: snapshot, family: .accessoryCircular, now: now)
                         }
                     }
+                    #if !NOLIVE
                     lockTile(.accessoryRectangular, "Nächste Verbindung") {
                         NextConnectionWidgetView(title: "Pendeln", state: fresh, items: connections, family: .accessoryRectangular)
                     }
@@ -80,18 +87,21 @@ struct WidgetPreviewHost: View {
                         DeparturesWidgetView(stationName: "Innsbruck Hbf", facilities: [.bikeRide], state: fresh,
                                              items: departures, family: .accessoryRectangular)
                     }
+                    #endif
                     lockTile(.accessoryRectangular, "Break-even") {
                         BreakEvenWidgetView(snapshot: snapshot, family: .accessoryRectangular, now: now)
                     }
                     lockTile(.accessoryRectangular, "Gipfel") {
                         SummitWidgetView(snapshot: snapshot, family: .accessoryRectangular, now: now)
                     }
+                    #if !NOLIVE
                     lockTile(.accessoryRectangular, "Störungen") {
                         DisruptionsWidgetView(state: fresh, items: disruptions, followedLines: ["S 4"], family: .accessoryRectangular)
                     }
                     lockTile(.accessoryInline, "Nächste Verbindung") {
                         NextConnectionWidgetView(title: "Pendeln", state: fresh, items: connections, family: .accessoryInline)
                     }
+                    #endif
                     lockTile(.accessoryInline, "Gipfel") {
                         SummitWidgetView(snapshot: snapshot, family: .accessoryInline, now: now)
                     }
@@ -129,11 +139,15 @@ struct WidgetPreviewHost: View {
 
     @ViewBuilder
     private var galleryTiles: some View {
+        #if NOLIVE
+        caption("Heatmap")
+        #else
         caption("Nächste Verbindung · Abfahrten")
         tile(.systemMedium) { NextConnectionWidgetView(title: "Pendeln", state: fresh, items: connections, family: .systemMedium) }
         tile(.systemMedium) { DeparturesWidgetView(stationName: "Innsbruck Hbf", facilities: [.bikeRide, .barrierFree], state: fresh, items: departures, family: .systemMedium) }
         caption("Störungen · Heatmap")
         tile(.systemMedium) { DisruptionsWidgetView(state: fresh, items: disruptions, followedLines: ["S 4", "R 51"], family: .systemMedium) }
+        #endif
         tile(.systemMedium) { HeatmapWidgetView(counts: heatmap, storedDay: now, now: now, family: .systemMedium) }
         caption("Ticket · Gipfel")
         HStack(spacing: 14) {
@@ -146,6 +160,7 @@ struct WidgetPreviewHost: View {
         }
     }
 
+    #if !NOLIVE
     @ViewBuilder
     private var equipmentTiles: some View {
         caption("Abfahrten · Ausstattung aus OpenStreetMap, mit Quellenvermerk")
@@ -172,6 +187,7 @@ struct WidgetPreviewHost: View {
         tile(.systemMedium) { NextConnectionWidgetView(title: "Pendeln", state: .stale(now.addingTimeInterval(-3 * 3_600)),
                                                        items: [], family: .systemMedium) }
     }
+    #endif
 
     @ViewBuilder
     private var heatmapTiles: some View {
@@ -223,10 +239,12 @@ struct WidgetPreviewHost: View {
 
     private var now: Date { Date() }
     private var snapshot: WidgetSnapshot { .sample }
+    #if !NOLIVE
     private var fresh: WidgetLiveState { .fresh(now) }
     private var connections: [WidgetConnection] { WidSamples.connections(now: now) }
     private var departures: [WidgetDeparture] { WidSamples.departures(now: now) }
     private var disruptions: [WidgetDisruption] { WidSamples.disruptions }
+    #endif
     private var heatmap: [Int] { WidSamples.heatmapCounts() }
 }
 #endif

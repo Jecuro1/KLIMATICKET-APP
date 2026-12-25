@@ -371,7 +371,7 @@ struct TripDetailView: View {
             PriceSourceBadge(source: source)
         } else if trip.isFareManual {
             TripListPill(title: "Eigener Preis", symbol: "pencil", foreground: Theme.summitText, fill: Theme.summit)
-        } else if let estimate = info.estimate {
+        } else if let estimate = info.estimate, !keepsRecordedFare {
             if estimate.method == .officialTable && abs(estimate.fareEUR - trip.fareEUR) < 0.05 {
                 TripListPill(title: "Offizieller ÖBB-Preis", symbol: "checkmark.seal.fill", foreground: Theme.positiveText, fill: Theme.positive)
             } else {
@@ -382,23 +382,46 @@ struct TripDetailView: View {
         }
     }
 
+    private var keepsRecordedFare: Bool {
+        #if NOLIVE
+        keepsLookedUpPrice
+        #else
+        false
+        #endif
+    }
+
     /// MARK: planner – the source saved with the trip (nil for trips from before the live planner: their text stays).
     private var plannerSource: PriceSourceBadge.Source? {
         guard !trip.isFareManual, let source = PriceSource(rawValue: trip.priceSourceRaw) else { return nil }
         switch source {
+        #if NOLIVE   // docs/APP_STORE_PLAN.md, T3: a price another build of the app looked up (a restored backup) – see `keepsLookedUpPrice`
+        case .liveOebb, .liveVerbund: return nil
+        #else
         case .liveOebb, .liveVerbund: return .live(trip.priceProvider.isEmpty ? (source == .liveOebb ? "ÖBB" : "VAO") : trip.priceProvider)
+        #endif
         case .table, .cityTicket: return .table
         case .distanceModel: return .estimate
         case .manual: return .edited
         }
     }
 
+    #if NOLIVE
+    /// The saved price is neither the table's nor an estimate: it stays as recorded.
+    private var keepsLookedUpPrice: Bool { !trip.isFareManual && PriceSource(rawValue: trip.priceSourceRaw)?.isLive == true }
+    #endif
+
     private func fareExplanation(_ info: TripListDetailInfo) -> String {
+        #if NOLIVE
+        if keepsLookedUpPrice {
+            return "Normalpreis \(Format.euroPrecise(trip.fareEUR)) · \(trip.priceProduct.isEmpty ? "" : "\(trip.priceProduct) · ")beim Erfassen gespeichert"
+        }
+        #else
         // MARK: planner – „Normalpreis € 29,70 · Live-Preis ÖBB · abgefragt 9. Okt., 11:58“
         if plannerSource != nil, case .live(let provider)? = plannerSource, let fetched = trip.priceFetchedAt {
             let product = trip.priceProduct.isEmpty ? "" : "\(trip.priceProduct) · "
             return "Normalpreis \(Format.euroPrecise(trip.fareEUR)) · \(product)Live-Preis \(provider) · abgefragt \(Format.dayMonth(fetched)), \(Format.time(fetched))"
         }
+        #endif
         if trip.isFareManual {
             if let estimate = info.estimate {
                 return "Diesen Preis hast du selbst eingetragen. Unsere Schätzung für die Strecke: \(Format.euroPrecise(estimate.fareEUR)) (\(estimate.explanation))."

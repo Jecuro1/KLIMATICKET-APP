@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import AppIntents
 import KlimaCore
 
@@ -49,3 +50,4 @@ enum SavedRouteIntentLink {
         return PlannerLink(from: favorite.fromName, to: favorite.toName, vias: favorite.via ?? [])
     }
 }
+#endif

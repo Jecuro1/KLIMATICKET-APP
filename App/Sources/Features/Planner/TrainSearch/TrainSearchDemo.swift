@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import SwiftUI
 import KlimaCore
@@ -48,3 +49,4 @@ struct TrainSearchScreenshotHost: View {
         }
     }
 }
+#endif

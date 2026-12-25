@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import WidgetKit
 import SwiftUI
 import AppIntents
@@ -63,3 +64,4 @@ struct LiveFollowValueProvider: ControlValueProvider {
         WidgetCache.liveFollowActive
     }
 }
+#endif

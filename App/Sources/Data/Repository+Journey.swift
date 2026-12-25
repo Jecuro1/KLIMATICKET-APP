@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import SwiftData
 import KlimaCore
@@ -66,3 +67,4 @@ extension Repository {
         return favorite
     }
 }
+#endif

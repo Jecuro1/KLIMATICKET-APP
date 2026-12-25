@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import ActivityKit
 import KlimaCore
@@ -24,3 +25,4 @@ struct FollowActivityAttributes: ActivityAttributes {
     /// "Salzburg Hbf → Wien Hbf"
     var routeTitle: String { "\(boardingName) → \(alightName)" }
 }
+#endif

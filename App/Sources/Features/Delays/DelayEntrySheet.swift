@@ -271,7 +271,11 @@ struct DelayEntrySheet: View {
                 note("arrow.left.arrow.right", "Hin & Retour ist ein Eintrag: trag die größere der beiden Verspätungen ein.")
             }
             if let recorded, recorded.source == .live {
+                #if NOLIVE   // docs/APP_STORE_PLAN.md, T3: only in a restored backup of another build
+                note("tray.and.arrow.down", "Mit einer Sicherung übernommen. Änderst du die Minuten, gilt der Eintrag als von Hand.")
+                #else
                 note("dot.radiowaves.left.and.right", "Aus Live-Daten übernommen. Änderst du die Minuten, gilt der Eintrag als von Hand.")
+                #endif
             }
             // review-delaydiary: the JSON backup carries the minutes too (Daten & Sicherung), not only the PDF.
             note("lock.fill", "Bleibt auf diesem iPhone – weiter geht es nur, wenn du selbst das PDF oder eine Sicherung teilst.")

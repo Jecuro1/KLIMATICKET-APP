@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import MapKit
 import KlimaCore
 
@@ -42,3 +43,4 @@ enum HeatGeometry {
     /// Entries held right now (for the test of the bound).
     static var cachedCount: Int { rings.count + hatches.count }
 }
+#endif

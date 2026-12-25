@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -119,3 +120,4 @@ struct StationClusterBubble: View {
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)   // MARK: radar2-fix-radarmodes – a 34-pt bubble on the map, like the vehicles' groups
     }
 }
+#endif

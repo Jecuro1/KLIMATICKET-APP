@@ -17,8 +17,8 @@ struct HeatmapWidgetView: View {
 
     var body: some View {
         if counts == nil {
-            WidLiveEmpty(status: .empty, family: family, choice: nil,
-                         message: ("Noch keine Fahrten", "Erfasse eine Fahrt, dann füllt sich der Kalender"))
+            WidEmptyState(symbol: "clock.arrow.circlepath", title: "Noch keine Fahrten",
+                          detail: "Erfasse eine Fahrt, dann füllt sich der Kalender", family: family)
         } else {
             content
         }

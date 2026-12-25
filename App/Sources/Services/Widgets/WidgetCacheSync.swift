@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import WidgetKit
 import KlimaCore
@@ -208,3 +209,4 @@ enum WidgetCacheSync {
         WidgetCenter.shared.reloadTimelines(ofKind: WidKind.disruptions)
     }
 }
+#endif

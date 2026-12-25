@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import UIKit
 import MapKit
@@ -301,3 +302,4 @@ struct RadarMineHooks: ViewModifier {
         camera = .region(MKCoordinateRegion(center: centre.clCoordinate, span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span * 1.5)))
     }
 }
+#endif

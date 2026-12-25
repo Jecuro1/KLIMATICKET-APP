@@ -6,6 +6,15 @@ enum Copy {
     static let subline = "Erfasse deine Fahrten – KlimaBilanz zeigt dir, wann dein KlimaTicket den Gipfel erreicht."
 
     // MARK: planner – the order of sources (docs/OEBB_LIVE.md §E9)
+    #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+    static let fareExplanation = """
+    So bestimmt KlimaBilanz den Normalpreis – in dieser Reihenfolge:
+    • Offizielle ÖBB-Relationspreise (Kauf am Reisetag), wenn es für deine Strecke einen gibt.
+    • Der Kernzonen-Tarif des Verkehrsverbunds für Fahrten in der Stadt.
+    • Sonst eine Schätzung nach Bahnkilometern.
+    Ein Preis, den du selbst einträgst, wird nie überschrieben.
+    """
+    #else
     static let fareExplanation = """
     So bestimmt KlimaBilanz den Normalpreis – in dieser Reihenfolge:
     • Live aus dem ÖBB-Ticketshop: das Standard-Ticket für deine Verbindung, innerhalb eines Verkehrsverbunds das Verbund-Einzelticket.
@@ -13,6 +22,7 @@ enum Copy {
     • Offline: offizielle ÖBB-Relationspreise (Kauf am Reisetag), sonst Kernzonen-Tarif oder eine Schätzung nach Bahnkilometern.
     Ein Preis, den du selbst einträgst, wird nie überschrieben.
     """
+    #endif
 
     static let amortizationExplanation = """
     Amortisiert heißt: Die Summe der Normalpreise deiner Fahrten hat den Ticketpreis erreicht. Ab dann ist jede Fahrt reiner Gewinn.
@@ -81,15 +91,25 @@ enum Copy {
 
     static let dataSources: [(title: String, detail: String)] = [
         ("Ticketpreise", "klimaticket.at (AGB 2021–2026) sowie die Websites der Verkehrsverbünde"),
-        ("Fahrplan & Echtzeit", "ÖBB-Personenverkehr AG – Scotty-Fahrplanauskunft (HAFAS)"),
-        ("Live-Ticketpreise", "ÖBB-Ticketshop (Standard-Ticket) · Verkehrsauskunft Österreich VAO (Verbundtarife)"),
-        ("Offline-Normalpreise", "ÖBB-Personenverkehr AG, Relationspreise (oebb.at), bearbeitet · sonst Näherung nach Bahnkilometern; Kernzonen-Tarife der Verkehrsverbünde"),
+    ] + liveSources + [
+        (tableFaresTitle, "ÖBB-Personenverkehr AG, Relationspreise (oebb.at), bearbeitet · sonst Näherung nach Bahnkilometern; Kernzonen-Tarife der Verkehrsverbünde"),
         ("KlimaTicket-Gültigkeit", "Eigene Auswertung der KlimaTicket-AGB, ohne Gewähr"),
         ("Haltestellen", "Mobilitätsverbünde Österreich OG, Haltestellenverzeichnis (Stand 10/2025, über ÖV-Güteklassen 2025 von ÖROK/BMIMI/AustriaTech), verändert (zusammengeführt, gekürzt, Koordinaten umgerechnet) · ÖBB-Personenverkehr AG Soll-Fahrplan GTFS 2026 (CC BY 4.0) · ÖBB-Infrastruktur AG Verkehrsstationen (CC BY 3.0 AT) · Stadt Wien – data.wien.gv.at (CC BY 4.0) · Land Steiermark – data.steiermark.gv.at (CC BY 4.0) · Statistik Austria – Gemeindegrenzen 2026 (CC BY 4.0)"),
         ("Orte", "© OpenStreetMap-Mitwirkende, ODbL 1.0 (openstreetmap.org/copyright)"),
         ("CO₂-Faktoren", "Umweltbundesamt, Emissionsfaktoren Personenverkehr"),
         ("Kilometergeld", "Reisegebührenvorschrift / BMF"),
     ]
+
+    #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+    private static let liveSources: [(title: String, detail: String)] = []
+    private static let tableFaresTitle = "Normalpreise"
+    #else
+    private static let liveSources: [(title: String, detail: String)] = [
+        ("Fahrplan & Echtzeit", "ÖBB-Personenverkehr AG – Scotty-Fahrplanauskunft (HAFAS)"),
+        ("Live-Ticketpreise", "ÖBB-Ticketshop (Standard-Ticket) · Verkehrsauskunft Österreich VAO (Verbundtarife)"),
+    ]
+    private static let tableFaresTitle = "Offline-Normalpreise"
+    #endif
 
     static let faq: [(question: String, answer: String)] = [
         ("Wie schnell rentiert sich ein KlimaTicket Ö?",

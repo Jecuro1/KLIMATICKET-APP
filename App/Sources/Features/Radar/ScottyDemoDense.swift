@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import KlimaCore
 
@@ -196,3 +197,4 @@ enum DenseDemo {
         return (GeoPoint(latitude: places[0].1, longitude: places[0].2), places[0])
     }
 }
+#endif

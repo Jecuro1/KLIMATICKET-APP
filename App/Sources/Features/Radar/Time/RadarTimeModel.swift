@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 #if canImport(Network)
@@ -567,3 +568,4 @@ enum RadarMeteredPath {
     static func isMetered() async -> Bool { false }
     #endif
 }
+#endif

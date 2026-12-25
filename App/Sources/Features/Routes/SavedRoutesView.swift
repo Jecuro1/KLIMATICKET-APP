@@ -3,7 +3,8 @@ import SwiftData
 import KlimaCore
 
 // „Meine Routen“ (docs/ROUTES_ALARMS.md §1): every saved route in one list, in the order the user sets. Opened from the
-// Planner header. Routes are the existing favourites (`FavoriteRouteEntity`), so the Trips tab and the widgets see the same ones.
+// Planner header – in a build without live data (NOLIVE, docs/APP_STORE_PLAN.md, T3) from „Mehr“ in the Trips tab. Routes are the
+// existing favourites (`FavoriteRouteEntity`), so the Trips tab and the widgets see the same ones.
 
 struct SavedRoutesView: View {
     @Environment(AppState.self) private var app
@@ -12,17 +13,21 @@ struct SavedRoutesView: View {
     @Query(filter: #Predicate<FavoriteRouteEntity> { $0.deletedAt == nil }, sort: \FavoriteRouteEntity.sortIndex)
     private var routes: [FavoriteRouteEntity]
     @State private var editor: RouteEditorTarget?
+    #if !NOLIVE
     @State private var isRefreshing = false
+    #endif
 
     var body: some View {
+        #if !NOLIVE
         // Read once per render: the rows and the footer share it.
         let cache = SavedRouteDepartures.currentCache()
+        #endif
         NavigationStack {
             List {
                 if routes.isEmpty {
                     Section {
                         EmptyStateView(symbol: "bookmark.fill", title: "Noch keine Route",
-                                       message: "Speicher eine Verbindung oder eine Strecke von A nach B – mit Zwischenhalt und Zeitplan.",
+                                       message: Self.emptyMessage,
                                        actionTitle: "Route anlegen") {
                             editor = RouteEditorTarget(route: nil)
                         }
@@ -32,16 +37,28 @@ struct SavedRoutesView: View {
                     Section {
                         ForEach(routes) { route in
                             NavigationLink {
+                                #if NOLIVE
+                                SavedRouteDetailView(route: route)
+                                #else
                                 SavedRouteDetailView(route: route, onSearch: { dismiss() })
+                                #endif
                             } label: {
+                                #if NOLIVE
+                                SavedRouteRow(route: route)
+                                #else
                                 SavedRouteRow(route: route, cache: cache)
+                                #endif
                             }
                             .listRowBackground(Theme.surface)
                         }
                         .onMove(perform: move)
                         .onDelete(perform: delete)
                     } footer: {
+                        #if NOLIVE
+                        Text("Mit einem Zeitplan erinnert dich KlimaBilanz vor der Abfahrt. Tippe dafür auf eine Route.")
+                        #else
                         Text(footerText(cache: cache))
+                        #endif
                     }
                 }
             }
@@ -68,10 +85,17 @@ struct SavedRoutesView: View {
                     SavedRouteEditView(route: target.route)
                 }
             }
+            #if !NOLIVE
             .task { await refresh() }
             .refreshable { await refresh(force: true) }
+            #endif
         }
     }
+
+    #if NOLIVE
+    private static let emptyMessage = "Speicher eine Strecke von A nach B – mit Zwischenhalt, Zeitplan und Erinnerung."
+    #else
+    private static let emptyMessage = "Speicher eine Verbindung oder eine Strecke von A nach B – mit Zwischenhalt und Zeitplan."
 
     /// The live line under the list: why there are no departures, or when they were fetched.
     private func footerText(cache: WidgetConnectionCache?) -> String {
@@ -88,6 +112,7 @@ struct SavedRoutesView: View {
         await SavedRouteDepartures.refresh(routes, app: app, force: force)
         isRefreshing = false
     }
+    #endif
 
     private func move(from offsets: IndexSet, to destination: Int) {
         SavedRouteStore.move(routes, from: offsets, to: destination, repository: Repository(context: context, app: app))

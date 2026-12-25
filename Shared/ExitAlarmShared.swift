@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import AlarmKit
 import AppIntents
 import Foundation
@@ -27,3 +28,4 @@ struct ExitAlarmOpenIntent: LiveActivityIntent {
         .result()
     }
 }
+#endif

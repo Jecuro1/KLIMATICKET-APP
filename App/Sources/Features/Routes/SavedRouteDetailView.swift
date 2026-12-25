@@ -4,19 +4,24 @@ import AppIntents
 import KlimaCore
 
 // „Meine Routen“ detail (docs/ROUTES_ALARMS.md §1.5): the stops, the figures, the next cached departures and the actions
-// „Suchen“, „Als Widget“, „Als Siri-Befehl“, the schedule, edit and delete.
+// „Suchen“, „Als Widget“, „Als Siri-Befehl“, the schedule, edit and delete. A build without live data (NOLIVE,
+// docs/APP_STORE_PLAN.md, T3) has no departures and no planner: there the route is logged from here, by a tap or by Siri.
 
 struct SavedRouteDetailView: View {
     let route: FavoriteRouteEntity
+    #if !NOLIVE
     /// Called after „Suchen“ opened the planner, so the routes sheet closes and the planner shows the search.
     var onSearch: () -> Void = {}
+    #endif
 
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showsEditor = false
+    #if !NOLIVE
     @State private var showsWidgetHelp = false
+    #endif
     @State private var showsDeleteConfirm = false
     @State private var showsSiriTip = true
 
@@ -25,7 +30,9 @@ struct SavedRouteDetailView: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 hero
                 figures
+                #if !NOLIVE
                 departures
+                #endif
                 actions
                 siri
             }
@@ -49,9 +56,11 @@ struct SavedRouteDetailView: View {
         .sheet(isPresented: $showsEditor) {
             NavigationStack { SavedRouteEditView(route: route) }
         }
+        #if !NOLIVE
         .sheet(isPresented: $showsWidgetHelp) {
             RouteWidgetHelpSheet(routeTitle: route.displayTitle)
         }
+        #endif
         .confirmationDialog("Route löschen?", isPresented: $showsDeleteConfirm, titleVisibility: .visible) {
             Button("Route löschen", role: .destructive) {
                 SavedRouteStore.delete(route, repository: Repository(context: context, app: app))
@@ -111,6 +120,7 @@ struct SavedRouteDetailView: View {
         }
     }
 
+    #if !NOLIVE
     @ViewBuilder private var departures: some View {
         // One read of the cache for this render (see SavedRouteDepartures.currentCache).
         let cache = SavedRouteDepartures.currentCache()
@@ -177,7 +187,28 @@ struct SavedRouteDetailView: View {
         }
         .accessibilityElement(children: .combine)
     }
+    #endif
 
+    #if NOLIVE
+    private var actions: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Button {
+                TripListActions(app: app, context: context).log(route)
+            } label: {
+                Label("Jetzt erfassen", systemImage: "plus.circle.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            .controlSize(.large)
+            Button { showsEditor = true } label: {
+                Label(route.schedule == nil ? "Zeitplan" : "Zeitplan ändern", systemImage: "alarm")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.large)
+        }
+    }
+    #else
     private var actions: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             Button {
@@ -207,14 +238,25 @@ struct SavedRouteDetailView: View {
             }
         }
     }
+    #endif
+
+    #if NOLIVE
+    private static let siriHint = "Sag Siri den Namen der Route: dann erfasst KlimaBilanz die Fahrt für jetzt."
+    #else
+    private static let siriHint = "Sag Siri den Namen der Route: dann öffnet KlimaBilanz die Suche auf dieser Strecke."
+    #endif
 
     @ViewBuilder private var siri: some View {
         if showsSiriTip {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 SectionHeader(title: "Als Siri-Befehl")
+                #if NOLIVE
+                SiriTipView(intent: LogFavoriteTripIntent(favoriteID: route.id, title: route.displayTitle), isVisible: $showsSiriTip)
+                #else
                 SiriTipView(intent: SavedRouteSearchIntent(route: FavoriteRouteAppEntity(id: route.id, title: route.displayTitle)),
                             isVisible: $showsSiriTip)
-                Text("Sag Siri den Namen der Route: dann öffnet KlimaBilanz die Suche auf dieser Strecke.")
+                #endif
+                Text(Self.siriHint)
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
             }
@@ -222,6 +264,7 @@ struct SavedRouteDetailView: View {
     }
 }
 
+#if !NOLIVE
 /// „Als Widget“: the widget picks a route from the saved favourites, and iOS adds widgets only from the Home Screen. So the
 /// sheet says what to do there, and does not claim to add it.
 struct RouteWidgetHelpSheet: View {
@@ -256,3 +299,4 @@ struct RouteWidgetHelpSheet: View {
         .presentationDetents([.medium])
     }
 }
+#endif

@@ -123,7 +123,11 @@ struct DataHubRestoreSheet: View {
         .reveal(order: 1)
     }
 
-    #if NOACCOUNTS
+    #if NOACCOUNTS && NOLIVE
+    private static let settingsNote = "Gilt ab dem nächsten Start der App."
+    #elseif NOLIVE
+    private static let settingsNote = "Gilt ab dem nächsten Start der App. Die Anmeldung bleibt, wie sie auf diesem iPhone ist."
+    #elseif NOACCOUNTS
     private static let settingsNote = "Gilt ab dem nächsten Start der App. Die Live-Daten-Zustimmung bleibt, wie sie auf diesem iPhone ist."
     #else
     private static let settingsNote = "Gilt ab dem nächsten Start der App. Anmeldung und Live-Daten-Zustimmung bleiben, wie sie auf diesem iPhone sind."

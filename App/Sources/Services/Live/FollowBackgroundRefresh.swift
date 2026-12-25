@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import BackgroundTasks
 import Foundation
 import UIKit
@@ -58,3 +59,4 @@ enum FollowBackgroundRefresh {
         task.expirationHandler = { work.cancel() }
     }
 }
+#endif

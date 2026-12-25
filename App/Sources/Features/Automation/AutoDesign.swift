@@ -27,6 +27,19 @@ extension AutoTriggerKind {
     }
 }
 
+extension AutoTriggerKind {
+    /// The triggers a rule can have in this build. MARK: appstore – without live data no ride is followed (docs/APP_STORE_PLAN.md, T3).
+    #if NOLIVE
+    static let offered = allCases.filter { $0 != .followDelay }
+    #else
+    static let offered = allCases
+    #endif
+}
+
+extension AutoTemplates {
+    static let offered = all.filter { $0.kind.map(AutoTriggerKind.offered.contains) ?? true }
+}
+
 extension AutoConditionKind {
     var autoTitle: String {
         switch self {

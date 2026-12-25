@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import MapKit
 import KlimaCore
@@ -88,3 +89,4 @@ extension RadarVehicle {
                                 plannedDeparture: first.departure?.planned, plannedArrival: last.arrival?.planned)
     }
 }
+#endif

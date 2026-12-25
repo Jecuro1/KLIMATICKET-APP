@@ -12,6 +12,7 @@ enum FeatureDemo {
         var wrapped: [FeatureID: Bool] = [.haptics: true, .weeklySummary: true]
         var noticesBlocked = false
         switch screen {
+        #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
         case "featuresOffline", "featuresPlanner":
             settings.offlineMode = true
         case "featuresDependency":
@@ -21,6 +22,7 @@ enum FeatureDemo {
             settings.set(.radar, false)
         case "featuresLinkOffline":   // MARK: review-funktionen – the link while the Offline-Modus holds the radar
             settings.offlineMode = true
+        #endif
         case "featuresNoticesBlocked":   // MARK: review-funktionen – iOS refuses the notices
             wrapped[.renewalReminders] = true
             noticesBlocked = true
@@ -35,6 +37,7 @@ enum FeatureDemo {
         FeatureCenter.shared.installDemo(settings, wrapped: wrapped, notificationsBlocked: noticesBlocked)
     }
 
+    #if !NOLIVE
     /// Counters made by a real `RequestThrottle` on a pinned clock: a search 25 minutes ago, prices, half a minute of radar and
     /// a departure board in the last minute – 41 to the ÖBB-Auskunft, 3 of them in the last minute.
     static func counters(now: Date) async -> FeatureDemoCounters {
@@ -59,8 +62,10 @@ enum FeatureDemo {
         clock.set(now)
         return FeatureDemoCounters(counters: await throttle.allCounters())
     }
+    #endif
 }
 
+#if !NOLIVE
 /// The pinned clock of the demo counters: sleeping moves it on.
 private final class FeatureDemoClock: @unchecked Sendable {
     private let lock = NSLock()
@@ -87,20 +92,30 @@ private final class FeatureDemoClock: @unchecked Sendable {
         lock.lock(); now = now.addingTimeInterval(seconds); lock.unlock()
     }
 }
+#endif
 
 /// Routes the CI scenes.
 struct FeaturesScreenshotHost: View {
+    #if NOLIVE
+    static let screens: Set<String> = [
+        "featuresHub", "featuresPrivacy", "featuresPrivacyBottom", "featuresAX5", "featuresAX5Rows", "featuresSettingsRow", "featuresRows",
+        "featuresInfo", "featuresNoticesBlocked", "featuresPrivacyServer", "featuresWave2", "featuresWave2End",
+    ]
+    #else
     static let screens: Set<String> = [
         "featuresHub", "featuresOffline", "featuresPrivacy", "featuresPrivacyBottom", "featuresDependency", "featuresAX5",
         "featuresAX5Rows", "featuresPlanner", "featuresLink", "featuresSettingsRow", "featuresRows", "featuresInfo",
         "featuresTrainSearch", "featuresLinkOffline", "featuresNoticesBlocked", "featuresPrivacyServer",   // MARK: review-funktionen
         "featuresWave2Live", "featuresWave2", "featuresWave2End",   // MARK: integrate-wave2 – the rows of the wave-2 features
     ]
+    #endif
 
     let screen: String
     @Environment(AppState.self) private var app
     @State private var isReady = false
+    #if !NOLIVE
     @State private var demoCounters: FeatureDemoCounters?
+    #endif
 
     var body: some View {
         // The clear layer is always there, so `onAppear` fires before the scene exists (an empty `if` never appears).
@@ -119,6 +134,17 @@ struct FeaturesScreenshotHost: View {
     private var content: some View {
         if isReady {
             switch screen {
+            #if NOLIVE
+            case "featuresPrivacy", "featuresPrivacyBottom", "featuresPrivacyServer":
+                NavigationStack {
+                    FeaturePrivacyView(screenshotScrollsToEnd: screen == "featuresPrivacyBottom",
+                                       screenshotRecipient: screen == "featuresPrivacyServer" ? .cloud : nil)
+                }
+            case "featuresInfo":
+                NavigationStack { FeaturesHubView(screenshotAnchor: .tripDetection, screenshotFlows: .tripDetection) }
+            case "featuresRows", "featuresAX5Rows":
+                NavigationStack { FeaturesHubView(screenshotAnchor: .tripDetection) }
+            #else
             case "featuresPrivacy", "featuresPrivacyBottom", "featuresPrivacyServer":
                 NavigationStack {
                     if let demoCounters {
@@ -138,15 +164,18 @@ struct FeaturesScreenshotHost: View {
             // MARK: review-funktionen – RJX 66 found with the radar off: „Live verfolgen“ without „Auf der Karte zeigen“
             case "featuresTrainSearch":
                 TrainSearchView(initialText: "RJX 66", autoSubmit: true)
-            case "featuresNoticesBlocked":
-                NavigationStack { FeaturesHubView(screenshotAnchor: .renewalReminders) }
-            // MARK: integrate-wave2 – Aussteige-Wecker under Live-Daten, Pendel-Modus and Kalender-Vorschläge, Automatik and Daten
+            // MARK: integrate-wave2 – Aussteige-Wecker under Live-Daten
             case "featuresWave2Live":
                 NavigationStack { FeaturesHubView(screenshotAnchor: .exitAlarm) }
+            #endif
+            case "featuresNoticesBlocked":
+                NavigationStack { FeaturesHubView(screenshotAnchor: .renewalReminders) }
+            // MARK: integrate-wave2 – Pendel-Modus and Kalender-Vorschläge, Automatik and Daten
             case "featuresWave2":
                 NavigationStack { FeaturesHubView(screenshotAnchor: .commute) }
             case "featuresWave2End":
                 NavigationStack { FeaturesHubView(screenshotAnchor: .autoBackup) }
+            #if !NOLIVE
             case "featuresLink", "featuresLinkOffline":
                 MainTabView()
                     .task {
@@ -163,6 +192,7 @@ struct FeaturesScreenshotHost: View {
                             }
                         }
                     }
+            #endif
             case "featuresSettingsRow":
                 NavigationStack {
                     List {
@@ -184,6 +214,7 @@ struct FeaturesScreenshotHost: View {
     }
 }
 
+#if !NOLIVE
 /// The privacy page with the demo counters, optionally scrolled to its end.
 private struct FeaturePrivacyScene: View {
     var counters: FeatureDemoCounters
@@ -194,10 +225,19 @@ private struct FeaturePrivacyScene: View {
         FeaturePrivacyView(demo: counters, screenshotScrollsToEnd: scrollsToEnd, screenshotRecipient: recipient)
     }
 }
+#endif
 
 /// Einstellungen › Funktionen: the entry row with the state in its subtitle.
 struct SetFeaturesSection: View {
     @Environment(AppState.self) private var app
+
+    private enum Words {
+        #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+        static let footer = "Jede Funktion ein- und ausschalten, und was die App wohin sendet."
+        #else
+        static let footer = "Jede Funktion ein- und ausschalten, Offline-Modus, und was die App wohin sendet."
+        #endif
+    }
 
     var body: some View {
         let center = FeatureCenter.shared
@@ -214,13 +254,15 @@ struct SetFeaturesSection: View {
             }
             .listRowBackground(Theme.surface)
         } footer: {
-            SetFooter(text: "Jede Funktion ein- und ausschalten, Offline-Modus, und was die App wohin sendet.")
+            SetFooter(text: Words.footer)
         }
     }
 
     private func subtitle(onCount: Int, hidden: Int, offline: Bool) -> String {
-        var text = "\(onCount) von \(AppFlavor.features.features.count) an"
-        if offline { text += " · Offline-Modus an" } else if hidden > 0 { text += " · \(hidden) ausgeblendet" }
-        return text
+        let text = "\(onCount) von \(AppFlavor.features.features.count) an"
+        #if !NOLIVE
+        if offline { return text + " · Offline-Modus an" }
+        #endif
+        return hidden > 0 ? text + " · \(hidden) ausgeblendet" : text
     }
 }

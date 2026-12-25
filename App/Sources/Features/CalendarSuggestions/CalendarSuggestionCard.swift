@@ -35,7 +35,11 @@ struct CalendarSuggestionCard: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(CalendarText.spoken(current, now: now))
                     .accessibilityActions {
+                        #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+                        Button("Ich fahre hin") { CalendarActions(app: app).accept(suggestion) }
+                        #else
                         Button("Verbindung suchen") { CalendarActions(app: app).searchConnection(current) }
+                        #endif
                         Button("Kein Zug") { CalendarActions(app: app).dismiss(suggestion) }
                         Button("Später") { CalendarActions(app: app).snooze(suggestion) }
                     }
@@ -105,24 +109,32 @@ struct CalendarSuggestionCard: View {
     /// „Verbindung suchen“ on its own line, „Kein Zug“ and „Später“ side by side below it (stacked when they do not fit, AX5).
     private var actions: some View {
         VStack(spacing: Theme.Spacing.xs) {
-            Button {
-                CalendarActions(app: app).searchConnection(current)
-            } label: {
-                // At accessibility sizes the words get the whole width (no symbol, no hyphenated "Verbin-dung").
-                Label("Verbindung suchen", systemImage: "tram.fill")
-                    .labelStyle(typeSize.isAccessibilitySize ? AnyLabelStyle(.titleOnly) : AnyLabelStyle(.titleAndIcon))
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.glassProminent)
-            .tint(Theme.prominentTint)
-            .accessibilityLabel("Verbindung nach \(CalendarText.station(suggestion.match.station.name)) suchen, Ankunft \(Format.time(current.arrival))")
+            #if NOLIVE
+            primaryButton("Ich fahre hin") { CalendarActions(app: app).accept(suggestion) }
+                .accessibilityLabel("Ich fahre nach \(CalendarText.station(suggestion.match.station.name))")
+                .accessibilityHint("Blendet den Vorschlag aus. Am Tag nach dem Termin fragt KlimaBilanz, ob du gefahren bist.")
+            #else
+            primaryButton("Verbindung suchen") { CalendarActions(app: app).searchConnection(current) }
+                .accessibilityLabel("Verbindung nach \(CalendarText.station(suggestion.match.station.name)) suchen, Ankunft \(Format.time(current.arrival))")
+            #endif
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Theme.Spacing.xs) { secondaryButtons }
                 VStack(spacing: Theme.Spacing.xs) { secondaryButtons }
             }
         }
         .controlSize(.large)
+    }
+
+    private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            // At accessibility sizes the words get the whole width (no symbol, no hyphenated "Verbin-dung").
+            Label(title, systemImage: "tram.fill")
+                .labelStyle(typeSize.isAccessibilitySize ? AnyLabelStyle(.titleOnly) : AnyLabelStyle(.titleAndIcon))
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(Theme.prominentTint)
     }
 
     @ViewBuilder

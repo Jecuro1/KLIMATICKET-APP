@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -126,3 +127,4 @@ struct RadarTimeScrubber: View {
             .position(x: thumb / 2 + width * RadarTimeAxis.fraction(of: seconds), y: 8)
     }
 }
+#endif

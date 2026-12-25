@@ -135,7 +135,7 @@ struct AutoRuleEditorView: View {
     private var triggerMenu: some View {
         Menu {
             Picker("Auslöser", selection: Binding(get: { kind }, set: setKind)) {
-                ForEach(AutoTriggerKind.allCases) { option in
+                ForEach(AutoTriggerKind.offered) { option in
                     Label(AutoText.kindTitle(option), systemImage: option.autoSymbol).tag(option)
                 }
             }
@@ -221,9 +221,14 @@ struct AutoRuleEditorView: View {
                 AutoWeekdayPicker(selection: Binding(get: { weekdays }, set: { draft.trigger = .dayWithoutTrip(weekdays: $0, minuteOfDay: minute) }))
                     .accessibilityLabel("Wochentage")
                 AutoTimeRow(title: "Uhrzeit", minute: Binding(get: { minute }, set: { draft.trigger = .dayWithoutTrip(weekdays: weekdays, minuteOfDay: $0) }))
+            #if NOLIVE   // docs/APP_STORE_PLAN.md, T3: never offered, and AutoStore keeps a stored one out of the list
+            case .followDelay:
+                EmptyView()
+            #else
             case let .followDelay(minutes):
                 AutoChoiceChips(choices: AutoTrigger.delayChoices, isSelected: { $0 == minutes }, title: { "ab \($0) Min" },
                                 accessibilityTitle: { "ab \($0) Minuten" }) { draft.trigger = .followDelay(minutes: $0) }
+            #endif
             case let .tripLogged(filter):
                 tripFilterRows(filter)
             }
@@ -301,7 +306,11 @@ struct AutoRuleEditorView: View {
         case .dayWithoutTrip:
             return "Für die nächsten \(AutoRuleScheduler.horizonDays) Tage vorab geplant. Sobald an dem Tag eine Fahrt erfasst ist, fällt die Mitteilung weg."
         case .followDelay:
+            #if NOLIVE
+            return ""
+            #else
             return "Nur während „Live verfolgen“ läuft. Die Regel liest die Antworten, die die Verfolgung ohnehin abfragt – keine zusätzliche Abfrage bei den ÖBB. Gemeldet wird einmal je Fahrt, erneut erst, wenn die Verspätung unter den Wert fällt und wieder steigt."
+            #endif
         case .tripLogged:
             return "Geprüft nach dem Speichern. Ein Import mit mehr als \(AutoSnapshot.bulkLimit) Fahrten löst nichts aus."
         }
@@ -403,7 +412,11 @@ struct AutoRuleEditorView: View {
         case .ticketDeadline: if case let .ticketDeadline(days) = draft.trigger { return days <= 1 ? "Dein Ticket läuft ab" : "Noch \(days) Tage gültig" }
         case .milestone: return "50 % geschafft"
         case .dayWithoutTrip: return "Heute noch keine Fahrt erfasst"
+        #if NOLIVE
+        case .followDelay: break
+        #else
         case .followDelay: return "Verspätung 12 Min"
+        #endif
         case .tripLogged: return "Fahrt erfasst"
         }
         return draft.name
@@ -606,8 +619,12 @@ struct AutoTestCard: View {
         let state = probe.state
         switch rule.trigger.kind {
         case .followDelay:
+            #if NOLIVE
+            return ""
+            #else
             guard let follow = state.follow else { return "Grundlage: keine laufende Live-Verfolgung." }
             return "Grundlage: die letzte Antwort von „Live verfolgen“ (\(follow.lineName), \(AutoClock.clockText(AutoClock.minuteOfDay(follow.updatedAt, calendar: .vienna)))) – keine neue Abfrage."
+            #endif
         case .milestone:
             guard let ticket = state.ticket else { return "Grundlage: kein Ticket erfasst." }
             // Percent and whole euros as the Übersicht shows them („€ 860 von € 1.400“).

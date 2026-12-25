@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import KlimaCore
 
@@ -12,3 +13,4 @@ struct RadarCityDemoService: RadarService {
         RadarCityDemoFleet.answer(query, crowded: crowded, extra: DemoScotty.vehicles(now: query.when))
     }
 }
+#endif

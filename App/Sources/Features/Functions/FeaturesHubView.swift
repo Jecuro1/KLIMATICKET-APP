@@ -27,6 +27,14 @@ struct FeaturesHubView: View {
 
     private var center: FeatureCenter { .shared }
 
+    private enum Words {
+        #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+        static let privacy = "Wer was bekommt und wann – und was auf dem iPhone bleibt"
+        #else
+        static let privacy = "Wer was bekommt, wann – und wie viele Live-Anfragen wirklich rausgingen"
+        #endif
+    }
+
     var body: some View {
         let ctx = center.context(app: app)
         let settings = center.settings
@@ -35,7 +43,9 @@ struct FeaturesHubView: View {
             List {
                 if query.isEmpty {
                     heroSection(settings: settings, context: ctx, hiddenCount: notes.count)
-                    offlineSection(settings: settings)
+                    #if !NOLIVE
+                    offlineSection
+                    #endif
                     if !notes.isEmpty { notesSection(notes, proxy: proxy) }
                     privacySection
                 }
@@ -64,7 +74,7 @@ struct FeaturesHubView: View {
             .toolbar { toolbar }
             .revealScope()
             .motionAnimation(Motion.smooth, value: notes.map(\.id))
-            .motionAnimation(Motion.smooth, value: settings.offlineMode)
+            .motionAnimation(Motion.smooth, value: center.offlineMode)
             .haptic(.selection, trigger: changeTick)
             .navigationDestination(item: $openPage) { id in ownPage(id) }
             .task { await scrollToFocus(proxy) }
@@ -97,7 +107,7 @@ struct FeaturesHubView: View {
     private func heroSection(settings: FeatureSettings, context: FeatureContext, hiddenCount: Int) -> some View {
         let statuses = context.build.features.map { FeatureGate.status($0.id, settings: settings, context: context) }
         return Section {
-            FeatureHubHero(statuses: statuses, offlineMode: settings.offlineMode, hiddenCount: hiddenCount)
+            FeatureHubHero(statuses: statuses, offlineMode: center.offlineMode, hiddenCount: hiddenCount)
                 .reveal(order: 0)
                 .listRowBackground(Theme.surface)
         } footer: {
@@ -108,7 +118,8 @@ struct FeaturesHubView: View {
 
     // MARK: Offline-Modus
 
-    private func offlineSection(settings: FeatureSettings) -> some View {
+    #if !NOLIVE
+    private var offlineSection: some View {
         Section {
             FeatureOfflineCard(isOn: Binding(get: { center.offlineMode },
                                              set: { on in
@@ -123,6 +134,7 @@ struct FeaturesHubView: View {
             SetFooter(text: FeaturePrivacy.offlineConsent)
         }
     }
+    #endif
 
     // MARK: Hidden
 
@@ -162,12 +174,13 @@ struct FeaturesHubView: View {
             NavigationLink {
                 FeaturePrivacyView()
             } label: {
-                SetRowLabel(title: "Datenschutz-Überblick", subtitle: "Wer was bekommt, wann – und wie viele Live-Anfragen wirklich rausgingen",
-                            symbol: "hand.raised.fill", tint: Theme.pine)
+                SetRowLabel(title: "Datenschutz-Überblick", subtitle: Words.privacy, symbol: "hand.raised.fill", tint: Theme.pine)
             }
             .listRowBackground(Theme.surface)
         } footer: {
+            #if !NOLIVE
             SetFooter(text: FeaturePrivacy.consentLine)
+            #endif
         }
     }
 
@@ -180,7 +193,7 @@ struct FeaturesHubView: View {
                 let status = FeatureGate.status(descriptor.id, settings: settings, context: context)
                 FeatureHubRow(descriptor: descriptor, status: status,
                               statusLine: FeatureGate.statusLine(descriptor.id, settings: settings, context: context),
-                              dependency: enableableDependency(status, settings: settings),
+                              dependency: enableableDependency(status),
                               onToggle: { on in toggle(descriptor.id, on) },
                               onEnableDependency: { dependency in toggle(dependency, true) },
                               onOpenPage: { openPage = descriptor.id },
@@ -194,8 +207,8 @@ struct FeaturesHubView: View {
     }
 
     /// The feature it needs, when one tap there would bring this one back (not while the Offline-Modus holds it).
-    private func enableableDependency(_ status: FeatureStatus, settings: FeatureSettings) -> FeatureID? {
-        guard case .needs(let dependency)? = status.offReason, !settings.offlineMode,
+    private func enableableDependency(_ status: FeatureStatus) -> FeatureID? {
+        guard case .needs(let dependency)? = status.offReason, !center.offlineMode,
               dependency.descriptor.control == .toggle else { return nil }
         return dependency
     }
@@ -213,16 +226,21 @@ struct FeaturesHubView: View {
         case .tripDetection:
             TripDetectSettingsView()
         // MARK: integrate-wave2 – the wave-2 features open the page their Einstellungen row opens
-        case .exitAlarm:
-            FeatureSectionPage(title: id.title) { SetExitAlarmSection() }
         case .commute:
             CommuteSettingsPage()
         case .calendarSuggestions:
             CalendarSettingsPage()
         case .automation:
             AutoRulesView()
+        #if NOLIVE
+        default:
+            EmptyView()   // the others are switches
+        #else
+        case .exitAlarm:
+            FeatureSectionPage(title: id.title) { SetExitAlarmSection() }
         default:
             FeatureSectionPage(title: id.title) { SetFollowNoticesSection() }
+        #endif
         }
     }
 
@@ -252,6 +270,7 @@ struct FeaturesHubView: View {
     }
 }
 
+#if !NOLIVE
 /// A settings section on its own page (Live-Mitteilungen from the hub).
 struct FeatureSectionPage<Content: View>: View {
     var title: String
@@ -283,3 +302,4 @@ struct FeatureOfflinePlannerNotice: View {
                           tint: Theme.dawn)
     }
 }
+#endif

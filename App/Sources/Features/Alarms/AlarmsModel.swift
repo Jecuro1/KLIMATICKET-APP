@@ -5,7 +5,8 @@ import KlimaCore
 
 // Alarme einsehen (docs/ROUTES_ALARMS.md §2): the state of the Alarms screen. It reads what is pending in the system and what
 // the app keeps (the live follow, the paused alarms, the weekly summary, the history). Nothing here makes a request.
-// Live notices (Live verfolgen) are delivered at once and are not pending, so they show as the active follow only.
+// Live notices (Live verfolgen) are delivered at once and are not pending, so they show as the active follow only. A build without
+// live data (NOLIVE, docs/APP_STORE_PLAN.md, T3) has no follow and no Aussteige-Wecker, so no rows of them.
 
 @MainActor
 @Observable
@@ -51,8 +52,10 @@ final class AlarmsModel {
             if let row = pendingRow(key: key, requests: requests, titles: titles, now: now) { rows.append(row) }
         }
         rows += pausedRows(pendingKeys: Set(groups.keys), titles: titles, now: now)
+        #if !NOLIVE
         if let record = FollowRecordStore.load() { rows.append(liveFollowRow(record, now: now)) }
         rows += exitAlarmRows(now: now)   // MARK: exitalarm
+        #endif
         rows += AutoAlarmRows.rows(now: now)   // MARK: automation – one row per rule
         rows.append(weeklyRow(enabled: app.settings.weeklySummaryEnabled, now: now))
         items = AlarmSorting.sorted(rows)
@@ -101,6 +104,7 @@ final class AlarmsModel {
         return rows
     }
 
+    #if !NOLIVE
     private func liveFollowRow(_ record: FollowRecord, now: Date) -> AlarmItem {
         let target = record.target
         let departure = target.plannedDeparture.flatMap { $0 > now ? $0 : nil }
@@ -120,6 +124,7 @@ final class AlarmsModel {
                       scheduleText: state.spec.lead.title, isOn: true)
         }
     }
+    #endif
 
     private func weeklyRow(enabled: Bool, now: Date) -> AlarmItem {
         var components = DateComponents()
@@ -145,10 +150,12 @@ final class AlarmsModel {
             return
         }
         switch item.kind {
+        #if !NOLIVE
         case .liveFollow:
             if !on { LiveFollowTracker.shared.stop() }
         case .exitAlarm:
             if !on { ExitAlarmService.shared.cancel(String(item.id.dropFirst(Self.exitRowPrefix.count))) }   // MARK: exitalarm
+        #endif
         case .automation:
             AutoAlarmRows.setOn(item, on)   // MARK: automation – the rule itself is switched
         case .weeklySummary:
@@ -174,10 +181,12 @@ final class AlarmsModel {
             return
         }
         switch item.kind {
+        #if !NOLIVE
         case .liveFollow:
             LiveFollowTracker.shared.stop()
         case .exitAlarm:
             ExitAlarmService.shared.cancel(String(item.id.dropFirst(Self.exitRowPrefix.count)))   // MARK: exitalarm
+        #endif
         case .automation:
             AutoAlarmRows.remove(item)   // MARK: automation – the rule is deleted
         case .weeklySummary:

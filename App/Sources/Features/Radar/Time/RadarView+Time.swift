@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import MapKit
 import KlimaCore
@@ -114,3 +115,4 @@ struct RadarTimeHooks: ViewModifier {
             .onChange(of: model.route.count) { _, _ in if let id = model.routeTripID { travel.noteDetails(tripID: id) } }
     }
 }
+#endif

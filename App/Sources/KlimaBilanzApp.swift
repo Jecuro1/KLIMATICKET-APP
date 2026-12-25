@@ -129,10 +129,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         NotificationCategories.registerAll()   // all categories at once (trip suggestions, Live verfolgen)
+        #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3: Info.plist does not list the task there, and iOS ends an app that registers an unlisted one
         FollowBackgroundRefresh.register()     // must happen before launch finishes (docs/OEBB_LIVE.md §R8)
         // MARK: exitalarm – saved alarms come back before anything else: a relaunch for a geofence entry (launchOptions .location)
         // must find the engine ready to receive the region event. Nothing is asked here; nothing runs without an armed alarm.
         MainActor.assumeIsolated { ExitAlarmService.shared.restoreIfNeeded() }
+        #endif
         return true
     }
 
@@ -150,6 +152,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let identifier = response.notification.request.identifier
         let action = response.actionIdentifier
         await MainActor.run {
+            #if !NOLIVE
             // "Nicht mehr verfolgen" works even when the store is not open yet: it only ends the follow.
             if category == NotificationCategories.followNotice, action == NotificationCategories.followStop {
                 LiveFollowTracker.shared.stop()
@@ -161,6 +164,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 ExitAlarmWindow.shared.update()
                 return
             }
+            #endif
             // A response right after the first unlock can arrive before the scene retried opening the store.
             AppDelegate.launch?.store.retryIfNeeded()
             guard let app = AppDelegate.appState, AppDelegate.container != nil else { return }
@@ -168,6 +172,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 AutoRunner.shared.handleResponse(incoming, action: action, app: app)
                 return
             }
+            #if !NOLIVE
             if category == NotificationCategories.followNotice {
                 switch action {
                 case NotificationCategories.followLog:
@@ -178,6 +183,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 }
                 return
             }
+            #endif
             if category == TripDetectionService.notificationCategory {
                 app.selectedTab = .overview   // MARK: tripdetect – the inbox "Fahrten-Vorschläge" is on the Übersicht
                 return
@@ -187,7 +193,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 || identifier.hasPrefix(AlarmIdentifier.letterPrefix) {   // MARK: ticketletters – the deadline reminders of a letter
                 app.selectedTab = .ticket            // "Morgen läuft dein Ticket ab", "Dein Verlängerungsbrief kommt bald"
             } else if identifier.hasPrefix(AlarmIdentifier.routePrefix) {
+                #if NOLIVE
+                app.selectedTab = .overview          // "Abfahrt in 10 Min" of a saved route: where one tap logs the ride
+                #else
                 app.selectedTab = .planner           // MARK: routes – "Abfahrt in 10 Min" of a saved route: the planner
+                #endif
             } else if identifier == "weekly.summary" || identifier.hasPrefix("breakeven.") {
                 app.selectedTab = .overview          // "Deine Woche mit den Öffis", "… hat sich rentiert"
             }

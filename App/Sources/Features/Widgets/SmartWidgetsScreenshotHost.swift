@@ -72,6 +72,7 @@ private struct WidAccessoryCatalog: View {
                         .font(.footnote)
                         .foregroundStyle(.white.opacity(0.7))
                 }
+                #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
                 row("Nächste Verbindung") {
                     tile(.accessoryCircular, new: true) { NextConnectionWidgetView(title: "Pendeln", state: .fresh(now), items: connections, family: .accessoryCircular) }
                     tile(.accessoryRectangular) { NextConnectionWidgetView(title: "Pendeln", state: .fresh(now), items: connections, family: .accessoryRectangular) }
@@ -82,6 +83,7 @@ private struct WidAccessoryCatalog: View {
                     tile(.accessoryRectangular) { DeparturesWidgetView(stationName: "Landeck-Zams", state: .fresh(now), items: departures, family: .accessoryRectangular) }
                 }
                 inline { DeparturesWidgetView(stationName: "Landeck-Zams", state: .fresh(now), items: departures, family: .accessoryInline) }
+                #endif
                 row("Ticket-Restzeit") {
                     tile(.accessoryCircular) { TicketRemainingWidgetView(snapshot: snapshot, family: .accessoryCircular, now: now) }
                     tile(.accessoryRectangular, new: true) { TicketRemainingWidgetView(snapshot: snapshot, family: .accessoryRectangular, now: now) }
@@ -102,8 +104,10 @@ private struct WidAccessoryCatalog: View {
                     tile(.accessoryRectangular) { BreakEvenWidgetView(snapshot: snapshot, family: .accessoryRectangular, now: now) }
                 }
                 inline { BreakEvenWidgetView(snapshot: snapshot, family: .accessoryInline, now: now) }
-                row("Störungen · Gipfel") {
+                row(Self.lastRow) {
+                    #if !NOLIVE
                     tile(.accessoryRectangular) { DisruptionsWidgetView(state: .fresh(now), items: WidSamples.disruptions, followedLines: ["S 4"], family: .accessoryRectangular) }
+                    #endif
                     tile(.accessoryRectangular) { SummitWidgetView(snapshot: snapshot, family: .accessoryRectangular, now: now) }
                 }
                 inline { SummitWidgetView(snapshot: snapshot, family: .accessoryInline, now: now) }   // MARK: review-smartwidgets
@@ -125,8 +129,13 @@ private struct WidAccessoryCatalog: View {
         .environment(\.colorScheme, .dark)
     }
 
+    #if NOLIVE
+    private static let lastRow = "Gipfel"
+    #else
+    private static let lastRow = "Störungen · Gipfel"
     private var connections: [WidgetConnection] { WidSamples.connections(now: now) }
     private var departures: [WidgetDeparture] { WidSamples.departures(now: now) }
+    #endif
 
     /// The sample on its last valid day (Vienna).  // MARK: review-smartwidgets
     private var lastDaySnapshot: WidgetSnapshot {
@@ -207,6 +216,7 @@ private struct WidRelevanceList: View {
     var body: some View {
         NavigationStack {
             List {
+                #if !NOLIVE
                 Section {
                     ForEach(connectionRows, id: \.date) { row in
                         scoreRow(time: row.date, detail: row.detail, score: row.score)
@@ -216,6 +226,7 @@ private struct WidRelevanceList: View {
                 } footer: {
                     Text("100 ab 45 Minuten vor der nächsten Abfahrt, danach in fünf Minuten auf 0. Einträge nur aus dem Cache der App.")
                 }
+                #endif
                 Section {
                     ForEach(ticketRows, id: \.date) { row in
                         scoreRow(time: row.date, detail: row.detail, score: row.score, dayOnly: true)
@@ -235,6 +246,7 @@ private struct WidRelevanceList: View {
 
     private struct Row { var date: Date; var detail: String; var score: Double }
 
+    #if !NOLIVE
     private var connectionRows: [Row] {
         let items = WidSamples.connections(now: now)
         let base = WidgetTimeline.entryDates(for: items, fetchedAt: now, now: now)
@@ -245,6 +257,7 @@ private struct WidRelevanceList: View {
             return Row(date: date, detail: detail, score: WidgetRelevance.departure(now: date, nextDeparture: next?.departureTime))
         }
     }
+    #endif
 
     private var ticketRows: [Row] {
         let calendar = WidInsight.calendar

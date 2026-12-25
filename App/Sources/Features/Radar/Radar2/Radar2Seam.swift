@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import MapKit
 import KlimaCore
@@ -93,3 +94,4 @@ struct Radar2Hooks: ViewModifier {
             .onChange(of: timeOpen) { _, open in if open { parts.timeCardOpened() } }
     }
 }
+#endif

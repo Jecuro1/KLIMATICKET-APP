@@ -3,7 +3,8 @@ import KlimaCore
 
 // MARK: commute – the card's quick actions (also its context menu and VoiceOver custom actions): „Fahrt erfassen“ (the trip
 // editor, prefilled), „Live verfolgen“ (the existing follow, first connection), „Rückfahrt planen“ and „Verbindung ändern“
-// (the Fahrplan, prefilled). „Ja, merken“ / „Nein“ of the invitation live here too.
+// (the Fahrplan, prefilled). „Ja, merken“ / „Nein“ of the invitation live here too. A build without live data has no follow and
+// no Fahrplan (NOLIVE, docs/APP_STORE_PLAN.md, T3).
 
 @MainActor
 struct CommuteActions {
@@ -30,6 +31,7 @@ struct CommuteActions {
         app.presentAddTrip(draft)
     }
 
+    #if !NOLIVE
     /// The follow target of a row's first ride (nil without live data or without a run id).
     func followTarget(_ row: CommuteRow) -> LiveFollowTarget? {
         guard model.liveUnavailable(app.live) == nil, let journey = model.journey(for: row),
@@ -73,6 +75,7 @@ struct CommuteActions {
         app.selectedTab = .planner
         app.planner.handleDeepLink(PlannerLink(from: from.stationID ?? from.name, to: to.stationID ?? to.name, at: at))
     }
+    #endif
 
     // MARK: Invitation
 

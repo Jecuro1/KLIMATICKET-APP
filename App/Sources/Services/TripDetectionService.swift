@@ -25,10 +25,12 @@ final class TripDetectionService: NSObject, CLLocationManagerDelegate {
     /// be matched (and region monitoring is not offered by iOS then).
     private(set) var isReducedAccuracy = false
     private(set) var isEnabled: Bool
+    #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3: without live data nothing is asked and nothing leaves the device
     /// The one timetable question per candidate (effective only with the consent for live data).
     var timetableLookupEnabled: Bool {
         didSet { UserDefaults.standard.set(timetableLookupEnabled, forKey: DetectionDefaults.timetableLookup) }
     }
+    #endif
     /// The "Erkennungs-Protokoll" (newest first).
     private(set) var log: DetectionLog
     /// What the buffer holds right now (for the settings page: "3 Orte, 2 Aufenthalte").
@@ -50,8 +52,10 @@ final class TripDetectionService: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored var relationProvider: @MainActor () -> (@Sendable (String, String) -> Bool) = { { _, _ in false } }
     /// The repository on the open store, nil while the store is not open (a background launch before the first unlock).
     @ObservationIgnored var repositoryProvider: @MainActor () -> Repository? = { nil }
+    #if !NOLIVE
     /// The live planner: consent, switches and the timetable (nil: no lookup).
     @ObservationIgnored var liveProvider: @MainActor () -> LiveDataService? = { nil }
+    #endif
 
     @ObservationIgnored private let manager = CLLocationManager()
     @ObservationIgnored private var buffer: RollingPointBuffer
@@ -62,8 +66,10 @@ final class TripDetectionService: NSObject, CLLocationManagerDelegate {
     /// `configure` ran in this launch. A relaunch for a location event has no UI and so no station list yet: syncing the
     /// regions then would stop all of them, and the arrival at the destination would never wake the app.
     @ObservationIgnored private var regionsConfigured = false
+    #if !NOLIVE
     /// The timetable's answer per ride (this launch): a ride that is not proposed comes back at every run, but is asked about once.
     @ObservationIgnored private var timetableAnswers: [String: TimetableVerdict] = [:]
+    #endif
 
     static let notificationCategory = "TRIP_SUGGESTION"
     /// Region identifiers of this feature. Regions are shared by every location manager of the app (the Aussteige-Wecker has its own),
@@ -83,7 +89,9 @@ final class TripDetectionService: NSObject, CLLocationManagerDelegate {
     override init() {
         let defaults = UserDefaults.standard
         isEnabled = defaults.bool(forKey: DetectionDefaults.backgroundEnabled)
+        #if !NOLIVE
         timetableLookupEnabled = defaults.object(forKey: DetectionDefaults.timetableLookup) as? Bool ?? true
+        #endif
         buffer = LaunchMode.isSandboxed ? RollingPointBuffer() : PointBufferStore.load()
         log = LaunchMode.isSandboxed ? DetectionLog() : DetectionLogStore.load()
         super.init()
@@ -127,7 +135,9 @@ final class TripDetectionService: NSObject, CLLocationManagerDelegate {
     func deleteAllLocationData() {
         // A running recording keeps its fixes in memory: they are location data, too.
         if TripRecorder.shared.isRecording { TripRecorder.shared.discard() }
+        #if !NOLIVE
         timetableAnswers.removeAll()
+        #endif
         buffer.removeAll()
         persistBuffer()
         log.removeAll()
@@ -288,10 +298,13 @@ final class TripDetectionService: NSObject, CLLocationManagerDelegate {
         let detector = TripDetector(matcher: StationMatcher(lookup: index), knownRelation: relationProvider())
         let outcome = detector.detect(buffer.track, now: now, history: repository.pairHistory())
         let triage = repository.triage(outcome, now: now)
-        log.record(outcome, duplicates: triage.duplicates, at: now)
+        log.record(outcome, duplicates: triage.duplicates, usesTimetable: AppFlavor.hasTimetable, at: now)
 
-        // The optional timetable question – only for rides that are about to be proposed.
         var candidates = triage.fresh
+        #if NOLIVE
+        let lines: [UUID: String] = [:]
+        #else
+        // The optional timetable question – only for rides that are about to be proposed.
         var lines: [UUID: String] = [:]
         for (i, candidate) in candidates.enumerated() {
             let key = "\(PairHistory.key(candidate.from.station.id, candidate.to.station.id))|\(Int(candidate.departure.timeIntervalSince1970 / 600))"
@@ -308,13 +321,14 @@ final class TripDetectionService: NSObject, CLLocationManagerDelegate {
             if case .confirmed(let connection) = verdict { lines[candidate.id] = connection.summary }
             if verdict != .unavailable { candidates[i] = candidate.ranked(with: verdict) }
         }
+        #endif
         // The timetable question took a while: the person may have switched the feature off (or deleted everything) meanwhile.
         guard isEnabled, !Task.isCancelled else { return }
         // A ride the timetable made unlikely is not proposed – and the log says why.
         for dropped in candidates where !dropped.rank.isProposable {
             log.add(.rejected(DetectionRejection(reason: .tooUncertain(score: dropped.rank.score), departure: dropped.departure, arrival: dropped.arrival,
                                                  fromName: dropped.from.station.name, toName: dropped.to.station.name, straightKm: dropped.straightKm,
-                                                 averageSpeedKmh: dropped.averageSpeedKmh), at: now), now: now)
+                                                 averageSpeedKmh: dropped.averageSpeedKmh), usesTimetable: AppFlavor.hasTimetable, at: now), now: now)
         }
         candidates = candidates.filter { $0.rank.isProposable }
         let result = repository.insert(candidates, timetableLines: lines)
@@ -328,6 +342,7 @@ final class TripDetectionService: NSObject, CLLocationManagerDelegate {
         if !result.inserted.isEmpty { notify(result.inserted) }
     }
 
+    #if !NOLIVE
     /// One timetable question for a candidate: station names (HAFAS location ids) and a time – no coordinate of the person.
     private func timetableVerdict(for candidate: DetectedCandidate, index: StationIndex) async -> TimetableVerdict {
         guard timetableLookupEnabled, let live = liveProvider(), live.consent == .granted, let timetable = live.timetable else { return .unavailable }
@@ -347,6 +362,7 @@ final class TripDetectionService: NSObject, CLLocationManagerDelegate {
             return .unavailable
         }
     }
+    #endif
 
     // MARK: Log
 

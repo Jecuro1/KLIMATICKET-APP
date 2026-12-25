@@ -65,10 +65,12 @@ struct FeatureHubHero: View {
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Spacing.xs))
                 : AnyLayout(HStackLayout(spacing: Theme.Spacing.xs))
             layout {
+                #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
                 if offlineMode {
                     FeatureHeroPill(text: "Offline-Modus an", symbol: "wifi.slash")
                         .motionTransition(.pop)
                 }
+                #endif
                 if hiddenCount > 0 {
                     FeatureHeroPill(text: hiddenCount == 1 ? "1 Einstieg ausgeblendet" : "\(hiddenCount) Einstiege ausgeblendet",
                                     symbol: "eye.slash")
@@ -150,6 +152,7 @@ private struct FeatureMosaicTile: View {
     }
 }
 
+#if !NOLIVE
 // MARK: - Offline-Modus
 
 /// One switch for every live request (and the automatic update check, where the build has one), with exactly what it stops and what it
@@ -216,6 +219,7 @@ struct FeatureOfflineCard: View {
         (isOn ? "Gestoppt: " : "Stoppt: ") + stops.joined(separator: "; ") + ". " + keeps
     }
 }
+#endif
 
 // MARK: - Row
 

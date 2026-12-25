@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import KlimaCore
 
@@ -39,3 +40,4 @@ struct RadarStopBoardSource {
         await live.linker.invalidate(stationID: station.id)
     }
 }
+#endif

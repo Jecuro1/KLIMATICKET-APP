@@ -11,12 +11,19 @@ import KlimaCore
 // - `commuteNoConsent`: live data not decided yet – the plan and the offer to switch it on
 // - `commuteEvening`: outside the window – „Nächste Pendelfahrt heute 17:12“
 // - `commuteSettings`: Einstellungen › Pendeln with the suggestion ticked · `commuteSettingsBottom`: its lower part (times, Siri)
+// A build without live data has no scene of a train: `commuteMorning` and `commuteAX5` show the plan card there.
 
 struct CommuteScreenshotHost: View {
+    #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+    static let screens: Set<String> = [
+        "commuteSetup", "commuteMorning", "commuteEvening", "commuteAX5", "commuteAX5Bottom", "commuteSettings", "commuteSettingsBottom",
+    ]
+    #else
     static let screens: Set<String> = [
         "commuteSetup", "commuteMorning", "commuteDelayed", "commuteCancelled", "commuteNoConsent", "commuteEvening", "commuteAX5",
         "commuteAX5Rows", "commuteAX5Bottom", "commuteSettings", "commuteSettingsBottom",
     ]
+    #endif
 
     let screen: String
 

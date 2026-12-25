@@ -60,12 +60,12 @@ struct WidPrivacySection: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.s) {
                 switchRow(binding(\.hidesRoutesWhenLocked, default: WidgetPrivacy.defaultHidesRoutes),
                           title: "Strecken auf dem Sperrbildschirm verbergen",
-                          detail: "Stationen, Ziele und die Namen deiner Fahrten erscheinen erst nach dem Entsperren.",
+                          detail: Words.routes,
                           symbol: "point.topleft.down.to.point.bottomright.curvepath.fill")
                 Divider()
                 switchRow(binding(\.hidesAmountsWhenLocked, default: WidgetPrivacy.defaultHidesAmounts),
                           title: "Beträge verbergen",
-                          detail: "Euro-Beträge erscheinen erst nach dem Entsperren. Prozent, Tage und Abfahrtszeiten bleiben sichtbar.",
+                          detail: Words.amounts,
                           symbol: "eurosign.circle.fill")
             }
             .tint(Theme.accent)
@@ -131,7 +131,7 @@ struct WidPrivacySection: View {
     private var footnote: some View {
         Label {
             // MARK: review-smartwidgets – every Live Activity and the favourite control stay complete, not only two of them
-            Text("Gilt für die Widgets auf dem Sperrbildschirm und in StandBy, solange dein iPhone gesperrt ist – iOS blendet die markierten Stellen aus. Live-Aktivitäten und „Lieblingsfahrt erfassen“ im Kontrollzentrum zeigen weiterhin alles.")
+            Text(Words.scope)
                 .font(.footnote)
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -141,6 +141,22 @@ struct WidPrivacySection: View {
                 .foregroundStyle(Theme.textSecondary)
         }
     }
+}
+
+/// What the two switches hide: without live data (docs/APP_STORE_PLAN.md, T3) no widget shows a station or a departure, only the names of
+/// the favourites.
+private enum Words {
+    #if NOLIVE
+    static let routes = "Die Namen deiner Lieblingsfahrten erscheinen erst nach dem Entsperren."
+    static let amounts = "Euro-Beträge erscheinen erst nach dem Entsperren. Prozent und Tage bleiben sichtbar."
+    static let scope = "Gilt für die Widgets auf dem Sperrbildschirm, in der Heute-Ansicht und in StandBy, solange dein iPhone gesperrt ist – iOS blendet die markierten Stellen aus. Live-Aktivitäten und „Lieblingsfahrt erfassen“ im Kontrollzentrum zeigen weiterhin alles."
+    static let stageNote = "Sperrbildschirm und Heute-Ansicht"
+    #else
+    static let routes = "Stationen, Ziele und die Namen deiner Fahrten erscheinen erst nach dem Entsperren."
+    static let amounts = "Euro-Beträge erscheinen erst nach dem Entsperren. Prozent, Tage und Abfahrtszeiten bleiben sichtbar."
+    static let scope = "Gilt für die Widgets auf dem Sperrbildschirm und in StandBy, solange dein iPhone gesperrt ist – iOS blendet die markierten Stellen aus. Live-Aktivitäten und „Lieblingsfahrt erfassen“ im Kontrollzentrum zeigen weiterhin alles."
+    static let stageNote = "Vorschau mit Beispielzeiten"
+    #endif
 }
 
 // MARK: - Stage
@@ -176,24 +192,8 @@ struct WidPrivacyStage: View {
                 .foregroundStyle(LinearGradient(colors: [Color.white, Color.white.opacity(0.78)], startPoint: .top, endPoint: .bottom))
                 .lineLimit(1)
                 .accessibilityHidden(true)
-            HStack(alignment: .center, spacing: 12) {
-                tile(.accessoryCircular) {
-                    NextConnectionWidgetView(title: favoriteTitle, state: .fresh(now), items: connections, family: .accessoryCircular)
-                }
-                tile(.accessoryRectangular) {
-                    NextConnectionWidgetView(title: favoriteTitle, state: .fresh(now), items: connections, family: .accessoryRectangular)
-                }
-            }
-            HStack(alignment: .center, spacing: 12) {
-                tile(.accessoryRectangular) {
-                    DeparturesWidgetView(stationName: stationName, state: .fresh(now), items: departures,
-                                         family: .accessoryRectangular)
-                }
-                tile(.accessoryCircular) {
-                    TicketRemainingWidgetView(snapshot: snapshot, family: .accessoryCircular, now: now)
-                }
-            }
-            Text("Vorschau mit Beispielzeiten")
+            widgets
+            Text(Words.stageNote)
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(Color.white.opacity(0.62))
                 .multilineTextAlignment(.center)
@@ -216,6 +216,61 @@ struct WidPrivacyStage: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(showsLocked ? "Vorschau: Sperrbildschirm, gesperrt" : "Vorschau: Sperrbildschirm, entsperrt")
     }
+
+    #if NOLIVE
+    /// The ticket's widgets, and the favourites as the Today view shows them: the only widget with a route and a fare on it.
+    @ViewBuilder
+    private var widgets: some View {
+        HStack(alignment: .center, spacing: 12) {
+            tile(.accessoryCircular) {
+                TicketRemainingWidgetView(snapshot: snapshot, family: .accessoryCircular, now: now)
+            }
+            tile(.accessoryRectangular) {
+                AmortizationWidgetView(snapshot: snapshot, family: .accessoryRectangular)
+            }
+        }
+        favorites
+    }
+
+    private var favorites: some View {
+        let size = WidLayout.size(for: .systemMedium)
+        let shape = RoundedRectangle(cornerRadius: WidLayout.cornerRadius, style: .continuous)
+        return QuickLogWidgetView(snapshot: snapshot, family: .systemMedium, isInteractive: false)
+            .environment(\.widPreviewAction, nil)   // „Probier's aus“ belongs to the Home Screen stage
+            .foregroundStyle(Theme.textPrimary)
+            .tint(Theme.accent)
+            .frame(width: size.width, height: size.height)
+            .background { WidSkyBackground(family: .systemMedium) }
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Color.white.opacity(0.2), lineWidth: 0.6) }
+            .scaleEffect(Self.favoritesScale)
+            .frame(width: size.width * Self.favoritesScale, height: size.height * Self.favoritesScale)
+    }
+
+    /// Fits the stage of the narrowest iPhone (375 pt).
+    private static let favoritesScale: CGFloat = 0.84
+    #else
+    @ViewBuilder
+    private var widgets: some View {
+        HStack(alignment: .center, spacing: 12) {
+            tile(.accessoryCircular) {
+                NextConnectionWidgetView(title: favoriteTitle, state: .fresh(now), items: connections, family: .accessoryCircular)
+            }
+            tile(.accessoryRectangular) {
+                NextConnectionWidgetView(title: favoriteTitle, state: .fresh(now), items: connections, family: .accessoryRectangular)
+            }
+        }
+        HStack(alignment: .center, spacing: 12) {
+            tile(.accessoryRectangular) {
+                DeparturesWidgetView(stationName: stationName, state: .fresh(now), items: departures,
+                                     family: .accessoryRectangular)
+            }
+            tile(.accessoryCircular) {
+                TicketRemainingWidgetView(snapshot: snapshot, family: .accessoryCircular, now: now)
+            }
+        }
+    }
+    #endif
 
     private var lockBadge: some View {
         Image(systemName: showsLocked ? "lock.fill" : "lock.open.fill")
@@ -240,6 +295,7 @@ struct WidPrivacyStage: View {
             }
     }
 
+    #if !NOLIVE
     /// The user's first favourite and its start (the preview's times are examples); demo names without favourites.
     private var favoriteTitle: String { snapshot.favorites.first?.title ?? "Pendeln" }
     private var stationName: String {
@@ -257,6 +313,7 @@ struct WidPrivacyStage: View {
     }
 
     private var departures: [WidgetDeparture] { WidSamples.departures(now: now) }
+    #endif
 }
 
 /// Night sky behind the preview (always dark, like the lock-screen stage above it).

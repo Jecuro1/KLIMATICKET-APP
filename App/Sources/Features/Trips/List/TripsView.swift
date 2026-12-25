@@ -40,6 +40,9 @@ struct TripsView: View {
     /// Journeys whose legs are unfolded (row ids).  // MARK: trips
     @State private var expandedJourneys: Set<UUID> = []
     @State private var expandTick = 0
+    #if NOLIVE   // docs/APP_STORE_PLAN.md, T3: „Meine Routen“ opens from here where there is no Fahrplan tab
+    @State private var showsRoutes = false
+    #endif
 
     var body: some View {
         let content = makeContent()
@@ -54,6 +57,15 @@ struct TripsView: View {
                 }
         }
         .zoomTransitionScope()
+        #if NOLIVE
+        .sheet(isPresented: $showsRoutes) {
+            SavedRoutesView()
+                .overlay(alignment: .top) {
+                    // RootView's toast sits under the sheet: mirror it above, below the navigation bar.
+                    ToastOverlay(playsHaptic: false).padding(.top, 56)
+                }
+        }
+        #endif
         .haptic(.selection, trigger: selectionTick)
         .haptic(.tap, trigger: expandTick)
         .onChange(of: trips.count) { oldCount, newCount in
@@ -413,6 +425,11 @@ struct TripsView: View {
                 } label: {
                     Label("Favoriten verwalten", systemImage: "star")
                 }
+                #if NOLIVE
+                Button { showsRoutes = true } label: {
+                    Label("Meine Routen", systemImage: "bookmark")
+                }
+                #endif
                 if !trips.isEmpty {
                     ShareLink(item: TripsCSVExport(container: context.container),
                               subject: Text("KlimaBilanz – Fahrten"), message: Text("Meine Fahrten als CSV-Datei"),

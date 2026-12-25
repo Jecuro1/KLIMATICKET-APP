@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -276,3 +277,4 @@ struct RadarFilterPage: View {
         }
     }
 }
+#endif

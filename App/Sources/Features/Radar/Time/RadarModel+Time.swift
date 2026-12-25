@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -28,3 +29,4 @@ extension RadarModel {
         status.coversCountry && status.pendingTiles == 0 && status.failedTiles == 0 && status.answeredTiles > 0 && status.staleTiles == 0
     }
 }
+#endif

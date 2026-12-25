@@ -12,8 +12,10 @@ protocol AssistantEngine: Sendable {
     /// The system's state for the model and whether German is supported. Not cheap: the first call loads FoundationModels'
     /// bundles from disk (seconds on a busy device), so `LocalAssistant` calls it off the main thread only. Safe on any thread.
     func systemState() -> (state: AssistantSystemState, supportsGerman: Bool)
+    #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
     /// Structured fields for a trip query (guided generation). Fields are not trusted: see `TripQueryValidator`.
     func tripQueryFields(for text: String, today: String) async throws -> TripQueryFields
+    #endif
     /// Free German text for `prompt` under `instructions`. Callers check the result (`AssistantNumberGuard`).
     func text(instructions: String, prompt: String) async throws -> String
 }
@@ -24,7 +26,9 @@ struct UnavailableAssistantEngine: AssistantEngine {
 
     func systemState() -> (state: AssistantSystemState, supportsGerman: Bool) { (.deviceNotEligible, false) }
 
+    #if !NOLIVE
     func tripQueryFields(for text: String, today: String) async throws -> TripQueryFields { throw Unavailable() }
+    #endif
 
     func text(instructions: String, prompt: String) async throws -> String { throw Unavailable() }
 }
@@ -41,6 +45,7 @@ enum AssistantEngineFactory {
 
 #if canImport(FoundationModels)
 
+#if !NOLIVE
 /// Guided-generation schema for a trip query. Every field is a plain string or Bool: empty means "not in the sentence".
 @Generable(description: "Eine Zugsuche aus einem deutschen Satz")
 struct GeneratedTripQuery {
@@ -57,6 +62,7 @@ struct GeneratedTripQuery {
     @Guide(description: "true, wenn die Uhrzeit die Ankunft meint (bis, spätestens), sonst false.")
     var isArrival: Bool
 }
+#endif
 
 /// The on-device Apple model (iOS 26). It runs in the foreground only; no session outlives the call.
 struct FoundationModelsEngine: AssistantEngine {
@@ -77,6 +83,7 @@ struct FoundationModelsEngine: AssistantEngine {
         return (state, model.supportsLocale(Locale(identifier: "de_AT")))
     }
 
+    #if !NOLIVE
     func tripQueryFields(for text: String, today: String) async throws -> TripQueryFields {
         let session = LanguageModelSession(model: SystemLanguageModel.default,
                                            instructions: AssistantPrompts.tripQueryInstructions(today: today))
@@ -86,6 +93,7 @@ struct FoundationModelsEngine: AssistantEngine {
         return TripQueryFields(origin: fields.origin, destination: fields.destination, outboundDay: fields.outboundDay,
                                outboundTime: fields.outboundTime, returnDay: fields.returnDay, isArrival: fields.isArrival)
     }
+    #endif
 
     func text(instructions: String, prompt: String) async throws -> String {
         let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions)

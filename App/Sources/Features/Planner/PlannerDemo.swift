@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import Foundation
 import KlimaCore
@@ -525,3 +526,4 @@ private struct PlannerShareStage: View {
         }
     }
 }
+#endif

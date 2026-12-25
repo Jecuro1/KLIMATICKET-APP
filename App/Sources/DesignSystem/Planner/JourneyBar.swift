@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -120,3 +121,4 @@ private extension String {
     /// A glyph-only plate has no text: the bar then falls back to the segment's plate text.
     var nilIfEmptyPlate: String? { isEmpty ? nil : self }
 }
+#endif

@@ -22,7 +22,9 @@ struct CommuteSettingsPage: View {
 
     /// The detector's suggestions, computed while the page renders and kept until the trips change (`CommuteCandidatesMemo`).
     @State private var memo = CommuteCandidatesMemo()
+    #if !NOLIVE
     @State private var showsConsent = false
+    #endif
     @State private var confirmsRemoval = false
     @State private var changeTick = 0
     private var model: CommuteModel { .shared }
@@ -59,7 +61,9 @@ struct CommuteSettingsPage: View {
                 routeSection
                 timeSection.id("times")
                 logSection
+                #if !NOLIVE
                 liveSection
+                #endif
                 siriSection
                 if settings.hasRoute { removeSection }
             }
@@ -82,7 +86,9 @@ struct CommuteSettingsPage: View {
         .motionAnimation(Motion.smooth, value: settings.isEnabled)
         .motionAnimation(Motion.smooth, value: settings.source)
         .haptic(.selection, trigger: changeTick)
+        #if !NOLIVE
         .sheet(isPresented: $showsConsent) { CommuteConsentSheet() }
+        #endif
         .confirmationDialog("Stammstrecke entfernen?", isPresented: $confirmsRemoval, titleVisibility: .visible) {
             Button("Entfernen", role: .destructive) { removeRoute() }
             Button("Abbrechen", role: .cancel) {}
@@ -91,18 +97,36 @@ struct CommuteSettingsPage: View {
         }
     }
 
+    // MARK: Texts
+
+    private enum Words {
+        #if NOLIVE   // the card shows the plan (docs/APP_STORE_PLAN.md, T3)
+        static let mode = "Die Übersicht zeigt deine nächste Pendelfahrt, und du erfasst sie mit einem Tipp"
+        static let noSavedRoute = "Unter Fahrten › „Mehr“ › Meine Routen ist noch keine Strecke mit zwei Stationen. Lege dort eine an oder wähle zwei Stationen."
+        static let modeFooter = "Ab 45 Minuten vor deiner Abfahrt bis 30 Minuten danach zählt die Karte die Minuten bis zur Zeit in deinem Plan. Sonst sagt sie, wann die nächste Fahrt ansteht."
+        static let timesFooter = "Die Karte zeigt die Fahrt, die als Nächste ansteht. Auf der Karte kannst du die Richtung tauschen."
+        static let logFooter = "Ohne „Hin und retour“ gilt die Richtung, die die Karte rund um die Abfahrt zeigt, sonst die der Tageszeit: vor 13 Uhr die Hinfahrt, danach die Rückfahrt. Im Formular kannst du vor dem Sichern alles ändern."
+        #else
+        static let mode = "Die Übersicht zeigt vor der Abfahrt die nächsten Züge deiner Stammstrecke"
+        static let noSavedRoute = "Unter „Meine Routen“ ist noch keine Strecke mit zwei Stationen. Lege dort eine an oder wähle zwei Stationen."
+        static let modeFooter = "Ab 45 Minuten vor deiner Abfahrt bis 30 Minuten danach: Verspätung, Gleis und bei Ausfall die nächste Verbindung. Verspätungen siehst du nur, solange KlimaBilanz offen ist – es gibt keine Push-Mitteilungen."
+        static let timesFooter = "Die Karte zeigt die Fahrt, die als Nächste ansteht, und ab 45 Minuten davor die Züge. Auf der Karte kannst du die Richtung tauschen."
+        static let logFooter = "Ohne „Hin und retour“ gilt die Richtung, die die Karte im Live-Fenster zeigt, sonst die der Tageszeit: vor 13 Uhr die Hinfahrt, danach die Rückfahrt. Im Formular kannst du vor dem Sichern alles ändern."
+        #endif
+    }
+
     // MARK: Switch
 
     private var switchSection: some View {
         Section {
             Toggle(isOn: Binding(get: { settings.isEnabled }, set: { setEnabled($0) })) {
-                SetRowLabel(title: "Pendel-Modus", subtitle: "Die Übersicht zeigt vor der Abfahrt die nächsten Züge deiner Stammstrecke",
+                SetRowLabel(title: "Pendel-Modus", subtitle: Words.mode,
                             symbol: "point.topleft.down.to.point.bottomright.curvepath", tint: Theme.glacier)
                     .setSymbolOnEnable(settings.isEnabled)
             }
             .listRowBackground(Theme.surface)
         } footer: {
-            SetFooter(text: "Ab 45 Minuten vor deiner Abfahrt bis 30 Minuten danach: Verspätung, Gleis und bei Ausfall die nächste Verbindung. Verspätungen siehst du nur, solange KlimaBilanz offen ist – es gibt keine Push-Mitteilungen.")
+            SetFooter(text: Words.modeFooter)
         }
     }
 
@@ -180,7 +204,7 @@ struct CommuteSettingsPage: View {
         let usable = routes.filter { $0.fromStationID != nil && $0.toStationID != nil && !$0.isCombo }
         if usable.isEmpty {
             CommuteNotice(symbol: "bookmark",
-                          text: "Unter „Meine Routen“ ist noch keine Strecke mit zwei Stationen. Lege dort eine an oder wähle zwei Stationen.")
+                          text: Words.noSavedRoute)
         } else {
             ForEach(usable) { route in
                 Button { apply(route) } label: {
@@ -266,7 +290,7 @@ struct CommuteSettingsPage: View {
         } header: {
             SetSectionHeader(title: "Wann du fährst")
         } footer: {
-            SetFooter(text: "Die Karte zeigt die Fahrt, die als Nächste ansteht, und ab 45 Minuten davor die Züge. Auf der Karte kannst du die Richtung tauschen.")
+            SetFooter(text: Words.timesFooter)
         }
     }
 
@@ -302,12 +326,13 @@ struct CommuteSettingsPage: View {
         } header: {
             SetSectionHeader(title: "Erfassen")
         } footer: {
-            SetFooter(text: "Ohne „Hin und retour“ gilt die Richtung, die die Karte im Live-Fenster zeigt, sonst die der Tageszeit: vor 13 Uhr die Hinfahrt, danach die Rückfahrt. Im Formular kannst du vor dem Sichern alles ändern.")
+            SetFooter(text: Words.logFooter)
         }
     }
 
     // MARK: Live data
 
+    #if !NOLIVE
     private var liveSection: some View {
         Section {
             Group {
@@ -346,15 +371,18 @@ struct CommuteSettingsPage: View {
         case .offline: return ("offline", false)
         }
     }
+    #endif
 
     // MARK: Siri
 
     private var siriSection: some View {
         Section {
             Group {
+                #if !NOLIVE
                 SetRowLabel(title: "„Wann fährt mein nächster Zug in KlimaBilanz?“",
                             subtitle: "Siri sagt Zeit, Verspätung und Gleis – aus der letzten Abfrage der Karte, höchstens 15 Minuten alt, sonst deinen Plan",
                             symbol: "waveform", tint: Theme.alpenglow)
+                #endif
                 SetRowLabel(title: "„Pendelfahrt in KlimaBilanz erfassen“",
                             subtitle: "Trägt deine Stammstrecke für jetzt ein, so wie „Fahrt erfassen“ auf der Karte",
                             symbol: "plus.bubble.fill", tint: Theme.pine)
@@ -569,7 +597,11 @@ struct SetCommuteSection: View {
 
     private var subtitle: String {
         let s = model.settings
+        #if NOLIVE
+        guard s.isEnabled else { return "Aus · zeigt deine nächste Pendelfahrt in der Übersicht" }
+        #else
         guard s.isEnabled else { return "Aus · zeigt die nächsten Züge deiner Stammstrecke" }
+        #endif
         guard s.hasRoute, let origin = s.origin, let destination = s.destination else { return "An · Stammstrecke fehlt" }
         return "\(TripRow.short(origin.name)) ⇄ \(TripRow.short(destination.name)) · \(s.plan.dayText)"
     }

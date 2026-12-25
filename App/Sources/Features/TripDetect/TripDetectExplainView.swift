@@ -15,6 +15,13 @@ struct TripDetectExplainView: View {
     #else
     private static let notCopied = "Die Punkte stehen nicht im Export, nicht im iOS-Backup und nicht in der Cloud-Synchronisierung."
     #endif
+    #if NOLIVE   // docs/APP_STORE_PLAN.md, T3: nothing is asked, so nothing can be „Sicher“ either
+    private static let labels = "Der Vorschlag trägt ein Etikett: Vielleicht oder Wahrscheinlich."
+    private static let staysHere = "Dein Standort verlässt das iPhone nicht, auch nicht gerundet. Die Erkennung fragt nichts im Internet ab."
+    #else
+    private static let labels = "Der Vorschlag trägt ein Etikett: Vielleicht, Wahrscheinlich oder Sicher."
+    private static let staysHere = "Dein Standort verlässt das iPhone nicht. Nur wenn du Live-Daten erlaubt hast, fragt KlimaBilanz je Vorschlag einmal den Fahrplan, ob zwischen den beiden Bahnhöfen zu dieser Zeit ein Zug fuhr – mit zwei Haltestellennamen und der Uhrzeit, ohne Koordinaten. Das lässt sich unter „Fahrplan“ abschalten."
+    #endif
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,7 +31,7 @@ struct TripDetectExplainView: View {
                     block(symbol: "sparkles", tint: Theme.glacier, title: "Was KlimaBilanz tut",
                           lines: ["Es merkt grob, wo du dich aufhältst – an welchen Bahnhöfen du wartest und wann du dich weit wegbewegst.",
                                   "Passt das zusammen (Start und Ziel nahe einer Haltestelle, mindestens 5 km, Zugtempo, Aufenthalt an beiden Enden), liegt in der Übersicht ein Fahrten-Vorschlag.",
-                                  "Der Vorschlag trägt ein Etikett: Vielleicht, Wahrscheinlich oder Sicher."])
+                                  Self.labels])
                         .reveal(order: 1)
                     block(symbol: "internaldrive.fill", tint: Theme.pine, title: "Was gespeichert wird – und wie lange",
                           lines: ["Grobe Standortpunkte (Mobilfunk-Ebene, Hunderte Meter genau), Aufenthalte und das Betreten und Verlassen deiner häufigsten Bahnhöfe.",
@@ -36,7 +43,7 @@ struct TripDetectExplainView: View {
                         .reveal(order: 2)
                     block(symbol: "hand.raised.fill", tint: Theme.dusk, title: "Was nie passiert",
                           lines: ["Es wird nie eine Fahrt ohne dein Okay erfasst. Jeder Vorschlag fragt dich: Übernehmen, Bearbeiten oder Verwerfen.",
-                                  "Dein Standort verlässt das iPhone nicht. Nur wenn du Live-Daten erlaubt hast, fragt KlimaBilanz je Vorschlag einmal den Fahrplan, ob zwischen den beiden Bahnhöfen zu dieser Zeit ein Zug fuhr – mit zwei Haltestellennamen und der Uhrzeit, ohne Koordinaten. Das lässt sich unter „Fahrplan“ abschalten.",
+                                  Self.staysHere,
                                   "Kein Tracking, keine Werbung."])
                         .reveal(order: 3)
                     block(symbol: "exclamationmark.triangle.fill", tint: Theme.dawn, title: "Wo es sich irren kann",

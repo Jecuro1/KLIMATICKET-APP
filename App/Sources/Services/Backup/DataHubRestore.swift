@@ -136,7 +136,9 @@ enum DataHubRestore {
         case "weeklySummaryEnabled": "Wochenrückblick"
         case "localAIEnabled": "KI auf dem Gerät"
         case "map.layers", "atlas.mapLook": "Karte"
+        #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
         case "planner.options", "planner.sort": "Fahrplan"
+        #endif
         case "commute.settings.v1": "Pendeln"
         case "calendarSuggestions.prefs.v1": "Kalender-Vorschläge"
         case "kb.whatif.scenarios.v1": "Was-wäre-wenn"
@@ -144,10 +146,18 @@ enum DataHubRestore {
         default:
             if key.hasPrefix("theme.") { "Look & Feel" }
             else if key.hasPrefix("features.") { "Funktionen" }
-            else if key.hasPrefix("radar") { "Zug-Radar" }
             else if key.hasPrefix("dash.") || key.hasPrefix("goals.") { "Übersicht" }
-            else { key }
+            else { otherTitle(key) }
         }
+    }
+
+    /// Settings of a feature this build does not have (a backup of another build) come along without its name.
+    private static func otherTitle(_ key: String) -> String {
+        #if NOLIVE
+        key.hasPrefix("radar") || key.hasPrefix("planner.") ? "Weitere Einstellungen" : key
+        #else
+        key.hasPrefix("radar") ? "Zug-Radar" : key
+        #endif
     }
 
     /// „Automatisch prüfen“: the tariffs, and in the sideload build the app itself.

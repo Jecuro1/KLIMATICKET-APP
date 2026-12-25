@@ -30,12 +30,21 @@ enum DataHubText {
     static let banner = "Diese Sicherungen liegen auf diesem iPhone. Löschst du die App, sind sie weg. Kopiere sie in Dateien oder iCloud Drive."
     static let whereLine = "Dateien › Auf meinem iPhone › KlimaBilanz › Sicherungen"
     #if NOACCOUNTS
-    static let privacy = "Nichts verlässt dein iPhone, außer du teilst eine Datei. Sicherungen enthalten deine Tickets, Fahrten, Favoriten, Vorteile und Einstellungen – Name und Adresse für Briefe und die Live-Daten-Zustimmung sind nie dabei."
+    static let privacy = "Nichts verlässt dein iPhone, außer du teilst eine Datei. Sicherungen enthalten deine Tickets, Fahrten, Favoriten, Vorteile und Einstellungen – Name und Adresse für Briefe\(liveConsent) sind nie dabei."
     #else
-    static let privacy = "Nichts verlässt dein iPhone, außer du teilst eine Datei. Sicherungen enthalten deine Tickets, Fahrten, Favoriten, Vorteile und Einstellungen – Anmeldung, Schlüssel und die Live-Daten-Zustimmung sind nie dabei."   // MARK: review-daten – all of what is in them
+    static let privacy = "Nichts verlässt dein iPhone, außer du teilst eine Datei. Sicherungen enthalten deine Tickets, Fahrten, Favoriten, Vorteile und Einstellungen – \(neverIncluded) sind nie dabei."   // MARK: review-daten – all of what is in them
     /// MARK: review-daten – with a cloud account the rows are synced; „Nichts verlässt dein iPhone“ would be false then.
-    static let privacySynced = "Deine Tickets, Fahrten, Favoriten und Vorteile werden mit deinem KlimaBilanz-Konto synchronisiert. Sicherungen und Exporte verlassen dein iPhone nur, wenn du eine Datei teilst – Anmeldung, Schlüssel und die Live-Daten-Zustimmung sind nie dabei."
+    static let privacySynced = "Deine Tickets, Fahrten, Favoriten und Vorteile werden mit deinem KlimaBilanz-Konto synchronisiert. Sicherungen und Exporte verlassen dein iPhone nur, wenn du eine Datei teilst – \(neverIncluded) sind nie dabei."
     #endif
+
+    #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+    private static let liveConsent = ""
+    private static let neverIncluded = "Anmeldung und Schlüssel"
+    #else
+    private static let liveConsent = " und die Live-Daten-Zustimmung"
+    private static let neverIncluded = "Anmeldung, Schlüssel und die Live-Daten-Zustimmung"
+    #endif
+
     static let retention = "Behalten werden die Sicherungen der letzten 7 Tage, je eine der letzten 4 Wochen und 3 Monate. Sicherungen vor dem Löschen oder Wiederherstellen bleiben 30 Tage, die neueste immer."
 }
 

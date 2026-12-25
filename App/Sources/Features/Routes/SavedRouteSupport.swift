@@ -4,7 +4,9 @@ import KlimaCore
 
 // „Meine Routen“ (docs/ROUTES_ALARMS.md §1): the helpers the route screens share. They read the stored route, the cached
 // connections the live refresh wrote, and the app's own estimator and emission factors. None of them makes a request.
+// A build without live data (NOLIVE, docs/APP_STORE_PLAN.md, T3) has the figures and the writes: no planner, no departures.
 
+#if !NOLIVE
 /// Opens the planner with a saved route filled in: the same path as a `klimabilanz://plan` link, so the search starts only
 /// when both ends are known places, and then uses the live timetable with consent like any search.
 @MainActor
@@ -21,6 +23,7 @@ enum SavedRouteSearch {
         app.planner.handleDeepLink(link(for: route, at: date))
     }
 }
+#endif
 
 /// The figures of a saved route: the fare and the distance (stored, or estimated from the stations), and CO₂ from the
 /// emission factors of the app's catalog.
@@ -48,6 +51,7 @@ enum SavedRouteFigures {
     }
 }
 
+#if !NOLIVE
 /// The next departures of a saved route: the connections the live refresh cached for it (consent-gated there), never a
 /// request of the view itself.
 @MainActor
@@ -85,6 +89,7 @@ enum SavedRouteDepartures {
         }
     }
 }
+#endif
 
 /// Writes of the route list: order, delete. Both go through the repository, so sync and the widget snapshot see them.
 @MainActor

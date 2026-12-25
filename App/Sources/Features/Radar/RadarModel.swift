@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -299,3 +300,4 @@ final class RadarModel {
         refreshHeat(at: now)   // MARK: radarheat – only when an answer came in or ten seconds went by
     }
 }
+#endif

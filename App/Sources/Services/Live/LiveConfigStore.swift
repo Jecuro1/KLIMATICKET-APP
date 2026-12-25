@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import KlimaCore
 
@@ -61,3 +62,4 @@ struct LiveConfigStore {
 
     func resetCheckDate() { defaults.removeObject(forKey: Self.checkedKey) }
 }
+#endif

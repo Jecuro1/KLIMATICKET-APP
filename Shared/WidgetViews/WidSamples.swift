@@ -4,6 +4,7 @@ import KlimaCore
 /// Demo content for the widget placeholders and the in-app preview routes (no network, no user data). Times are built from
 /// `now`, so the previews always show departures ahead of the moment they are rendered.
 enum WidSamples {
+    #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
     static func connections(now: Date) -> [WidgetConnection] {
         let first = now.addingTimeInterval(8 * 60)
         return [
@@ -37,6 +38,7 @@ enum WidSamples {
                             direction: "Mistelbach", platform: "Gl. 1"),
         ]
     }
+    #endif
 
     /// Trips per day for the twelve-week grid: a rhythm of commuter days with a few quiet ones.
     static func heatmapCounts() -> [Int] {
@@ -47,6 +49,7 @@ enum WidSamples {
         }
     }
 
+    #if !NOLIVE
     static let stations: [WidgetStation] = [
         WidgetStation(id: "sample-home", name: "Innsbruck Hbf", isHome: true, facilities: [.bikeRide, .barrierFree]),
         WidgetStation(id: "sample-2", name: "St. Anton am Arlberg", facilities: [.parkRide]),
@@ -56,4 +59,5 @@ enum WidSamples {
         WidgetDisruption(id: "sample-h1", title: "Bauarbeiten", summary: "Die S 4 fährt zwischen Floridsdorf und Stammersdorf mit Schienenersatzverkehr.",
                          lines: ["S 4"], validFrom: nil, validUntil: nil),
     ]
+    #endif
 }

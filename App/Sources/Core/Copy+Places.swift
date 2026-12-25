@@ -36,12 +36,16 @@ enum PlaceCopy {
 
     static let outdatedLines = "Liniendaten veraltet – App aktualisieren"
     static let noLines = "Kein regelmäßiger Linienverkehr bekannt"
+    #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
     static let liveSource = "Abfahrten: ÖBB-Fahrplanauskunft (live)"
+    #endif
 
     /// Footer of the stop detail, built from the layers present (§1.10.2) plus the logo line when logos or Wappen show.
     static func footer(attribution: [String], liveShown: Bool, logoOwners: [String], showsWappen: Bool) -> String {
         var parts = attribution
+        #if !NOLIVE
         if liveShown { parts.append(liveSource) }
+        #endif
         var text = parts.joined(separator: " · ")
         #if APPSTORE
         text += (text.isEmpty ? "" : "\n") + namesNote

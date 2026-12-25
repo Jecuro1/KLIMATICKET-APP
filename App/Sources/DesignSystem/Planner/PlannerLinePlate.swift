@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -45,3 +46,4 @@ enum PlannerPalette {
     /// Stroke colour of a leg on the map and the timeline rail (lighter in dark mode).
     static func stroke(for mode: TransportMode) -> Color { Theme.modeColor(mode) }
 }
+#endif

@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import ActivityKit
 import WidgetKit
 import SwiftUI
@@ -40,3 +41,4 @@ struct FollowLiveActivity: Widget {
         .supplementalActivityFamilies([.small])   // MARK: smartwidgets – docs/WIDGETS_SMARTSTACK.md §5
     }
 }
+#endif

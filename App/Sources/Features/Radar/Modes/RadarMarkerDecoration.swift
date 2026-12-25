@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 
 // MARK: radar2 – how a part of the radar marks one vehicle marker (specs/radar2/README.md §3.1): radarmine highlights the lines you
@@ -61,3 +62,4 @@ struct RadarDecorationHalo: View {
         }
     }
 }
+#endif

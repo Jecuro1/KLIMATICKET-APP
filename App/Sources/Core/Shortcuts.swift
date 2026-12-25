@@ -38,6 +38,7 @@ struct KlimaBilanzShortcuts: AppShortcutsProvider {
             shortTitle: "Fahrt erfassen",
             systemImageName: "plus.circle.fill"
         )
+        #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
         // MARK: planner – one parameter per phrase; the origin defaults to the start station of the app
         AppShortcut(
             intent: PlanConnectionIntent(),
@@ -58,6 +59,7 @@ struct KlimaBilanzShortcuts: AppShortcutsProvider {
             shortTitle: "Strecke suchen",
             systemImageName: "magnifyingglass"
         )
+        #endif
         // MARK: live
         AppShortcut(
             intent: RideStartIntent(),
@@ -69,6 +71,7 @@ struct KlimaBilanzShortcuts: AppShortcutsProvider {
             systemImageName: "dot.radiowaves.left.and.right"
         )
         // MARK: commute – Pendel-Modus (docs/COMMUTE.md §6): no network request from Siri, the card's last answer or the plan
+        #if !NOLIVE
         AppShortcut(
             intent: CommuteNextIntent(),
             phrases: [
@@ -79,6 +82,7 @@ struct KlimaBilanzShortcuts: AppShortcutsProvider {
             shortTitle: "Nächster Pendelzug",
             systemImageName: "tram.fill"
         )
+        #endif
         AppShortcut(
             intent: CommuteLogIntent(),
             phrases: [

@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import KlimaCore
 
@@ -150,3 +151,4 @@ enum DemoScotty {
 enum DemoFollow {
     static func trip(_ tripID: String, now: Date) -> TripDetails? { DemoScotty.trip(tripID, now: now) }
 }
+#endif

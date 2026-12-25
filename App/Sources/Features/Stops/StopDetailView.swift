@@ -58,7 +58,9 @@ struct StopDetailView: View {
                             withMotion(Motion.smooth) { proxy.scrollTo("lines", anchor: .top) }
                         }
                         .reveal(.rise, order: 0)
+                        #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
                         StopDeparturesSection(model: model).id("departures")   // MARK: commute – „Nächste Abfahrten“ (docs/COMMUTE.md §12)
+                        #endif
                         StopLinesSection(ctx: ctx).id("lines").reveal(.rise, order: 1)
                         if !details.facilities.isEmpty {
                             StopFacilitiesSection(facilities: details.facilities, buildDate: model.index?.dataInfo.buildDate)

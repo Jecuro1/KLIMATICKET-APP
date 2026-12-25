@@ -93,6 +93,8 @@ struct CommuteCountdown: View {
     }
 }
 
+#if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
+
 // MARK: - Badge
 
 /// „pünktlich“ (pine), „+2“ (neutral), „+5“ (amber from 3), „+12“ (red from 10), „Ausfall“ (red), „Fahrplan“ (no realtime).
@@ -339,6 +341,7 @@ struct CommuteDataAgeLine: View {
         return line + " · aktualisiert beim Öffnen"
     }
 }
+#endif
 
 // MARK: - Actions
 
@@ -421,6 +424,7 @@ struct CommuteActionGrid: View {
 
 // MARK: - Loading and notices
 
+#if !NOLIVE
 /// Three quiet placeholder rows while the first answer loads (they breathe, unless Reduce Motion is on).
 struct CommuteRowsSkeleton: View {
     var body: some View {
@@ -444,6 +448,7 @@ struct CommuteRowsSkeleton: View {
         .accessibilityLabel("Verbindungen werden geladen")
     }
 }
+#endif
 
 /// A one-line notice in the card („Keine Verbindung …“, „Offline …“).
 struct CommuteNotice: View {

@@ -254,6 +254,12 @@ struct TimeBalanceMonthStepper: View {
 struct TimeBalanceMethodCard: View {
     let roadFactor: Double
 
+    #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+    private static let recordedTimes = "Aufgezeichnete und automatisch erkannte Fahrten: die gemessene Zeit vom Start bis zum Ziel."
+    #else
+    private static let recordedTimes = "Verbindungen aus dem Fahrplan mit ihren planmäßigen Zeiten (Umstiege inklusive) und aufgezeichnete Fahrten."
+    #endif
+
     var body: some View {
         GlassCard(padding: Theme.Spacing.m + 2) {
             VStack(alignment: .leading, spacing: Theme.Spacing.s) {
@@ -261,7 +267,7 @@ struct TimeBalanceMethodCard: View {
                 row(symbol: "pencil", tint: Theme.glacier, title: "Eingetragen",
                     text: "Die Dauer, die du bei einer Fahrt angibst (Fahrt bearbeiten › Dauer).")
                 row(symbol: "clock", tint: Theme.dusk, title: "Abfahrt & Ankunft",
-                    text: "Verbindungen aus dem Fahrplan mit ihren planmäßigen Zeiten (Umstiege inklusive) und aufgezeichnete Fahrten.")
+                    text: Self.recordedTimes)
                 row(symbol: "wand.and.stars", tint: Theme.dawn, title: "Geschätzt",
                     text: "Alle anderen Fahrten: grobes Durchschnittstempo je Verkehrsmittel und Strecke, Halte inklusive – etwa Zug 70 km/h auf 60 km, Bus 28 km/h auf 15 km. Keine genauen Fahrzeiten.")
                 row(symbol: "car", tint: Theme.remaining, title: "Auto",

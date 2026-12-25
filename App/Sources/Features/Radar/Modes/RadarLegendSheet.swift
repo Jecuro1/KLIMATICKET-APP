@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -110,3 +111,4 @@ enum RadarLegendSamples {
         Ring(text: RadarModesText.legendEstimate, delay: .onTime, estimate: true),
     ]
 }
+#endif

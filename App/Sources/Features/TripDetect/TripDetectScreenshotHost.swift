@@ -201,7 +201,8 @@ enum TripDetectDemo {
                                                 knownRelation: relation, intermediateHalts: halts, timetable: timetable))
     }
 
-    /// Three proposals: Wahrscheinlich (Innsbruck → Landeck), Sicher (Feldkirch → Bregenz, with the timetable), Vielleicht (Wien → St. Pölten).
+    /// Three proposals: Wahrscheinlich (Innsbruck → Landeck), Sicher (Feldkirch → Bregenz, with the timetable; Wahrscheinlich in a build
+    /// without one), Vielleicht (Wien → St. Pölten).
     @MainActor
     static func candidates(now: Date) -> [TripCandidateEntity] {
         let cal = Calendar.vienna
@@ -236,10 +237,16 @@ enum TripDetectDemo {
         let km1 = ibk.location.distanceKm(to: lan.location), km2 = fk.location.distanceKm(to: bg.location), km3 = wi.location.distanceKm(to: sp.location)
         let first = entity(ibk, lan, at(0, 7, 48), at(0, 8, 55), km: km1,
                            rank: rank(from: ibk, to: lan, fromMeters: 60, toMeters: 90, km: km1, speed: 56, relation: true), track: bent(ibk, lan, bend: 0.05))
+        #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+        let second = entity(fk, bg, at(-1, 17, 14), at(-1, 17, 40), km: km2,
+                            rank: rank(from: fk, to: bg, fromMeters: 70, toMeters: 110, km: km2, speed: 62, relation: true),
+                            track: bent(fk, bg, bend: -0.02))
+        #else
         let connection = TimetableConnection(departure: at(-1, 17, 12), arrival: at(-1, 17, 41), line: "REX 5429")
         let second = entity(fk, bg, at(-1, 17, 14), at(-1, 17, 40), km: km2,
                             rank: rank(from: fk, to: bg, fromMeters: 70, toMeters: 110, km: km2, speed: 62, relation: true, timetable: .confirmed(connection)),
                             track: bent(fk, bg, bend: -0.02), line: connection.summary)
+        #endif
         let third = entity(wi, sp, at(-2, 12, 5), at(-2, 12, 50), km: km3,
                            rank: rank(from: wi, to: sp, fromMeters: 430, toMeters: 470, km: km3, speed: 78, relation: true), track: [])
         return [first, second, third]
@@ -301,9 +308,14 @@ enum TripDetectDemo {
             let day = cal.date(byAdding: .day, value: dayOffset, to: cal.startOfDay(for: now)) ?? now
             return cal.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? day
         }
+        #if NOLIVE
+        let bregenz = "Vorgeschlagen (wahrscheinlich): Feldkirch: Bahnhof nur 70 m entfernt; Bregenz: Bahnhof nur 110 m entfernt; Die Verbindung steht in der ÖBB-Preistabelle. Auto nicht ausgeschlossen."
+        #else
+        let bregenz = "Vorgeschlagen (sicher): Fahrplan: REX 5429 fährt um 17:12; Feldkirch: Bahnhof nur 70 m entfernt; Bregenz: Bahnhof nur 110 m entfernt."
+        #endif
         func rejection(_ reason: DetectionRejection.Reason, _ from: String?, _ to: String?, _ dep: Date, _ minutes: Int, km: Double, kmh: Double?) -> DetectionLogEntry {
             .rejected(DetectionRejection(reason: reason, departure: dep, arrival: dep.addingTimeInterval(Double(minutes) * 60), fromName: from, toName: to,
-                                         straightKm: km, averageSpeedKmh: kmh), at: dep)
+                                         straightKm: km, averageSpeedKmh: kmh), usesTimetable: AppFlavor.hasTimetable, at: dep)
         }
         return [
             DetectionLogEntry(loggedAt: at(0, 8, 57), kind: .proposed, title: "Innsbruck Hauptbahnhof → Landeck-Zams",
@@ -312,7 +324,7 @@ enum TripDetectDemo {
             rejection(.tooSlow(kmh: 5), "Innsbruck Hauptbahnhof", "Hall in Tirol", at(0, 6, 10), 96, km: 8, kmh: 5),
             DetectionLogEntry.decision("Übernommen. Die Standortpunkte dieser Fahrt sind gelöscht.", title: "Feldkirch → Bregenz", at: at(-1, 18, 2)),
             DetectionLogEntry(loggedAt: at(-1, 17, 45), kind: .proposed, title: "Feldkirch → Bregenz",
-                              detail: "Vorgeschlagen (sicher): Fahrplan: REX 5429 fährt um 17:12; Feldkirch: Bahnhof nur 70 m entfernt; Bregenz: Bahnhof nur 110 m entfernt.",
+                              detail: bregenz,
                               tripStart: at(-1, 17, 14), tripEnd: at(-1, 17, 40)),
             rejection(.tooShort(km: 3.3), "Wien Schottentor", "Wien Gudrunstraße", at(-1, 8, 31), 14, km: 3.3, kmh: 14),
             rejection(.tooUncertain(score: 0.24), "Mieming Kirche", "Tarrenz Dorfplatz", at(-2, 7, 30), 15, km: 13.7, kmh: 55),

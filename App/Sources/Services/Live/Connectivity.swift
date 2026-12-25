@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 #if canImport(Network)
 import Network   // the Linux type-check harness has no stub of this module; Xcode always builds the real branch
@@ -37,3 +38,4 @@ final class Connectivity {
         #endif
     }
 }
+#endif

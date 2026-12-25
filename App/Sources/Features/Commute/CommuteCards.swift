@@ -2,7 +2,8 @@ import SwiftUI
 import KlimaCore
 
 // MARK: commute – the three quiet faces of the Pendel-Modus card (docs/COMMUTE.md §1): the invitation „Ist das dein
-// Arbeitsweg?“, the compact „Nächste Pendelfahrt heute 17:12“ outside the live window, and „Stammstrecke fehlt“.
+// Arbeitsweg?“, the compact „Nächste Pendelfahrt heute 17:12“ outside the live window, and „Stammstrecke fehlt“. Also what the card
+// inside the window shares with and without live data (header, plan line) and the plan card of a build without live data.
 
 // MARK: - Invitation
 
@@ -45,11 +46,15 @@ struct CommuteInviteCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 // The promise matches what the card will show: without live data it is the plan.
                 Group {
+                    #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+                    Text("Dann zeigt dir die Übersicht, wann deine nächste Pendelfahrt ansteht – und du erfasst sie mit einem Tipp.")
+                    #else
                     if app.live.timetableUnavailable == nil || app.live.isDemo {
                         Text("Dann zeigt dir die Übersicht vor der Abfahrt die nächsten Züge mit Verspätung, Gleis und einer Alternative.")
                     } else {
                         Text("Dann zeigt dir die Übersicht vor der Abfahrt deinen Plan – mit Live-Daten auch Verspätung, Gleis und eine Alternative.")
                     }
+                    #endif
                 }
                     .font(.footnote)
                     .foregroundStyle(Theme.textSecondary)
@@ -137,7 +142,7 @@ struct CommuteCompactCard: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         // When the trains come, on a line of its own (it never breaks inside „Live ab 16:27“).
-                        Text(liveNote)
+                        Text(note)
                             .font(.footnote)
                             .foregroundStyle(Theme.textSecondary)
                             .monospacedDigit()
@@ -156,27 +161,36 @@ struct CommuteCompactCard: View {
         }
         .contextMenu {
             Button("Fahrt erfassen", systemImage: "plus.circle.fill") { actions.logTrip(now: now) }
+            #if !NOLIVE
             Button("Verbindung suchen", systemImage: "slider.horizontal.3") { actions.changeConnection(shown: slot.direction) }
             Button("Rückfahrt planen", systemImage: "arrow.uturn.backward") { actions.planReturn(shown: slot.direction, now: now) }
+            #endif
             Button("Pendel-Einstellungen", systemImage: "gearshape") { model.showsSetup = true }
         }
         .accessibilityActions {
+            #if !NOLIVE
             Button("Verbindung suchen") { actions.changeConnection(shown: slot.direction) }
             Button("Rückfahrt planen") { actions.planReturn(shown: slot.direction, now: now) }
+            #endif
             Button("Pendel-Einstellungen") { model.showsSetup = true }
         }
     }
 
+    #if NOLIVE
+    /// Where the time comes from.
+    private var note: String { "laut deinem Plan · \(model.settings.plan.dayText)" }
+    #else
     /// Outside the window nothing is asked, so nothing is „updated“ by opening the app: the line says when the trains come –
     /// „Live ab 16:27“, „Live morgen ab 06:35“, „Live Mo ab 06:35“ (45 minutes before the plan's departure) – or that the card
     /// stays with the plan without live data.
-    private var liveNote: String {
+    private var note: String {
         guard model.liveUnavailable(app.live) == nil else { return "laut Plan, ohne Live-Daten" }
         let opens = slot.departure.addingTimeInterval(-Double(CommuteWindow.leadMinutes * 60))
         let clock = CommutePlan.clockText(CommuteWindow.minuteOfDay(opens, calendar: .vienna))
         let day = CommuteWindow.dayText(opens, now: now, calendar: .vienna).split(separator: " ").first.map(String.init) ?? ""
         return day == "heute" || day.isEmpty ? "Live ab \(clock)" : "Live \(day) ab \(clock)"
     }
+    #endif
 
     @ViewBuilder
     private func logButton(_ actions: CommuteActions) -> some View {
@@ -208,7 +222,11 @@ struct CommuteCompactCard: View {
 /// The mode is on, but the Stammstrecke (or its weekdays) is missing: one tap opens the setup.
 struct CommuteNeedsRouteCard: View {
     var title = "Stammstrecke fehlt"
+    #if NOLIVE
+    var subtitle = "Wähle deine Strecke, dann zeigt die Karte hier deine nächste Pendelfahrt."
+    #else
     var subtitle = "Wähle deine Strecke, dann zeigt die Karte hier vor der Abfahrt die nächsten Züge."
+    #endif
     var action: () -> Void
 
     var body: some View {
@@ -242,3 +260,130 @@ struct CommuteNeedsRouteCard: View {
         .accessibilityHint("Öffnet die Pendel-Einstellungen")
     }
 }
+
+// MARK: - Inside the window
+
+/// The top of the card inside the window: direction and route, the countdown and „Richtung tauschen“.
+struct CommuteCardHeader: View {
+    let slot: CommuteSlot
+    let direction: CommuteDirection
+    /// The departure the countdown counts to.
+    let target: Date
+    let now: Date
+    /// The plan's time (no live data).
+    let isPlan: Bool
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var swapTick = 0
+    private var model: CommuteModel { .shared }
+
+    var body: some View {
+        let ends = model.ends(direction)
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Spacing.s))
+                             : AnyLayout(HStackLayout(alignment: .top, spacing: Theme.Spacing.s))
+        layout {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                        .font(.system(size: 12.5, weight: .bold))   // the kicker's own fixed size
+                        .foregroundStyle(Theme.accentText)
+                        .accessibilityHidden(true)
+                    Kicker(text: "Pendeln · \(direction.title)", color: Theme.accentText)
+                }
+                if let ends {
+                    CommuteRouteTitle(from: ends.from.name, to: ends.to.name)
+                }
+            }
+            .layoutPriority(1)
+            if !stacked { Spacer(minLength: Theme.Spacing.xs) }
+            HStack(alignment: .center, spacing: Theme.Spacing.s) {
+                CommuteCountdown(target: target, now: now, isPlan: isPlan)
+                Button {
+                    swapTick += 1
+                    withMotion(Motion.bouncy) { model.swapDirection(for: slot) }
+                } label: {
+                    Image(systemName: "arrow.left.arrow.right")
+                        .font(.system(size: 15, weight: .bold))
+                        .rotationEffect(.degrees(direction == .outbound ? 0 : 180))
+                        .frame(width: 40, height: 40)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .haptic(.tap, trigger: swapTick)
+                .accessibilityLabel("Richtung tauschen")
+                .accessibilityHint(direction == .outbound ? "Zeigt die Rückfahrt" : "Zeigt die Hinfahrt")
+            }
+        }
+    }
+}
+
+/// „07:20 laut deinem Plan · Mo–Fr“.
+struct CommutePlanLine: View {
+    let direction: CommuteDirection
+    private var model: CommuteModel { .shared }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
+            Text(CommutePlan.clockText(model.settings.plan.minute(for: direction)))
+                .font(.system(.title2, design: .rounded, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(Theme.textPrimary)
+            Text("laut deinem Plan · \(model.settings.plan.dayText)")
+                .font(.subheadline)
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+#if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+/// The card inside the window of a build without live data: route, countdown and time of the plan, and the ride in one tap.
+struct CommutePlanCard: View {
+    let slot: CommuteSlot
+    let now: Date
+
+    @Environment(AppState.self) private var app
+    private var model: CommuteModel { .shared }
+
+    var body: some View {
+        let direction = model.direction(for: slot)
+        let items = actionItems(direction: direction)
+        GlassCard(padding: Theme.Spacing.m) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                CommuteCardHeader(slot: slot, direction: direction, target: target(direction), now: now, isPlan: true)
+                CommutePlanLine(direction: direction)
+                CommuteActionGrid(items: items)
+                    .padding(.top, Theme.Spacing.xxs)
+            }
+        }
+        .contextMenu {
+            ForEach(items) { item in Button(item.title, systemImage: item.symbol, action: item.action) }
+            Button("Richtung tauschen", systemImage: "arrow.left.arrow.right") { withMotion(Motion.bouncy) { model.swapDirection(for: slot) } }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityActions {
+            ForEach(items) { item in Button(item.title, action: item.action) }
+            Button("Richtung tauschen") { model.swapDirection(for: slot) }
+        }
+        .celebrate(trigger: model.focusTick, haptic: nil)
+    }
+
+    /// The slot's departure; after „Richtung tauschen“ the plan's next departure the other way – the countdown and the plan line
+    /// always speak of the same ride.
+    private func target(_ direction: CommuteDirection) -> Date {
+        guard direction != slot.direction else { return slot.departure }
+        let slots = CommuteWindow.slots(around: now, plan: model.settings.plan, calendar: .vienna)
+        return slots.first { $0.direction == direction && $0.departure > now }?.departure ?? slot.departure
+    }
+
+    private func actionItems(direction: CommuteDirection) -> [CommuteActionItem] {
+        [CommuteActionItem(title: "Fahrt erfassen", symbol: "plus.circle.fill", isPrimary: true) {
+            CommuteActions(app: app).logTrip(now: now, shown: direction)
+        },
+         CommuteActionItem(title: "Plan ändern", symbol: "calendar.badge.clock") { model.showsSetup = true }]
+    }
+}
+#endif

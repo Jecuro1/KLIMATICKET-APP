@@ -2,8 +2,9 @@ import SwiftUI
 import WidgetKit
 import KlimaCore
 
-// MARK: - Live widgets: states, rows and wording shared by the connection, departure and disruption widgets
-// (docs/WIDGETS.md §6). The widgets never fetch: they show the app's cache and say how old it is ("Stand HH:mm").
+// MARK: - What the widgets share besides `WidSupport`: margins, the clock, the empty state. Below that the live widgets: states,
+// rows and wording of the connection, departure and disruption widgets (docs/WIDGETS.md §6). The widgets never fetch: they show the
+// app's cache and say how old it is ("Stand HH:mm").
 
 extension View {
     /// The content margins on the home-screen families. The lock-screen families get none: the system places them.
@@ -17,7 +18,61 @@ extension WidFormat {
     static func clock(_ date: Date) -> String {
         RealtimePresentation.time(date)
     }
+}
 
+/// What a widget shows while it has nothing to show: a symbol, what is missing and what helps.
+struct WidEmptyState: View {
+    var symbol: String
+    var title: String
+    var detail: String
+    var family: WidgetFamily
+
+    var body: some View {
+        switch family {
+        case .accessoryInline:
+            Label(title, systemImage: symbol)
+                .accessibilityLabel("\(title). \(detail)")
+        case .accessoryCircular:
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .semibold))
+                .widgetAccentable()
+                .accessibilityLabel("\(title). \(detail)")
+        case .accessoryRectangular:
+            VStack(alignment: .leading, spacing: 2) {
+                Label(title, systemImage: symbol)
+                    .font(.system(size: 13, weight: .semibold))
+                    .widgetAccentable()
+                Text(detail)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+        default:
+            VStack(alignment: .leading, spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(Theme.accentText)
+                    .widgetAccentable()
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(2)
+                Text(detail)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.widSecondary)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+#if !NOLIVE   // docs/APP_STORE_PLAN.md, T3: from here on only what shows live data
+extension WidFormat {
     /// "+4", "−2" – a delay in minutes, nil when on time.
     static func delay(_ minutes: Int?) -> String? {
         guard let minutes, minutes != 0 else { return nil }
@@ -78,46 +133,7 @@ struct WidLiveEmpty: View {
 
     var body: some View {
         let copy = wording
-        switch family {
-        case .accessoryInline:
-            Label(copy.title, systemImage: copy.symbol)
-                .accessibilityLabel("\(copy.title). \(copy.detail)")
-        case .accessoryCircular:
-            Image(systemName: copy.symbol)
-                .font(.system(size: 20, weight: .semibold))
-                .widgetAccentable()
-                .accessibilityLabel("\(copy.title). \(copy.detail)")
-        case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 2) {
-                Label(copy.title, systemImage: copy.symbol)
-                    .font(.system(size: 13, weight: .semibold))
-                    .widgetAccentable()
-                Text(copy.detail)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-        default:
-            VStack(alignment: .leading, spacing: 6) {
-                Image(systemName: copy.symbol)
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(Theme.accentText)
-                    .widgetAccentable()
-                Text(copy.title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(2)
-                Text(copy.detail)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.widSecondary)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-        }
+        WidEmptyState(symbol: copy.symbol, title: copy.title, detail: copy.detail, family: family)
     }
 }
 
@@ -216,3 +232,4 @@ struct WidSourceLine: View {
             .minimumScaleFactor(0.7)
     }
 }
+#endif

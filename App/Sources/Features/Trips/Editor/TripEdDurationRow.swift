@@ -50,6 +50,12 @@ struct TripEdDurationRow: View {
         }
     }
 
+    #if NOLIVE   // docs/APP_STORE_PLAN.md, T3: a saved arrival comes from a recorded or detected ride
+    private static let savedTimes = "Aus Abfahrt und Ankunft:"
+    #else
+    private static let savedTimes = "Laut Verbindung"
+    #endif
+
     private var title: String {
         if model.isJourney { return "Dauer dieser Etappe" }
         return model.isRoundTrip ? "Dauer pro Richtung" : "Dauer"
@@ -58,7 +64,7 @@ struct TripEdDurationRow: View {
     private var hint: String {
         if minutes > 0 { return "Eingetragen" }
         if let fromConnection = model.durationFromConnection {
-            return "Laut Verbindung \(TimeBalanceText.clock(fromConnection))"
+            return Self.savedTimes + " " + TimeBalanceText.clock(fromConnection)
         }
         guard model.distanceKm > 0 else { return "Optional – sonst grob geschätzt" }
         return "Optional – sonst geschätzt ≈ \(TimeBalanceText.clock(model.durationEstimate))"

@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import CoreLocation
 import KlimaCore
@@ -119,3 +120,4 @@ final class CLExitAlarmLocation: NSObject, ExitAlarmLocationProviding, CLLocatio
         // A failed fix (tunnel, no signal) is no event: the timetable carries the alarm.
     }
 }
+#endif

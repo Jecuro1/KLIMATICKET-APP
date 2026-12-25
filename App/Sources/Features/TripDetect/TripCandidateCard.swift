@@ -205,19 +205,28 @@ struct TripCandidateCard: View {
         }
     }
 
+    private var carNote: String {
+        #if !NOLIVE
+        if !candidate.carNotExcluded {
+            return "Fahrplan und Strecke passen zusammen. Ein Auto ist unwahrscheinlich, aber nicht ausgeschlossen."
+        }
+        #endif
+        return "Aus den Standortdaten allein lässt sich eine Autofahrt nicht ausschließen. Bitte prüfen."
+    }
+
     /// The honest sentence under the route: a car is not excluded unless the timetable agrees with the track.
     @ViewBuilder
     private var note: some View {
         if candidate.source == .background || candidate.source == .legacy {
             VStack(alignment: .leading, spacing: 3) {
+                #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
                 if !candidate.timetableLine.isEmpty {
                     Label("Fahrplan: \(candidate.timetableLine)", systemImage: "clock.badge.checkmark")
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(Theme.positiveText)
                 }
-                Text(candidate.carNotExcluded
-                     ? "Aus den Standortdaten allein lässt sich eine Autofahrt nicht ausschließen. Bitte prüfen."
-                     : "Fahrplan und Strecke passen zusammen. Ein Auto ist unwahrscheinlich, aber nicht ausgeschlossen.")
+                #endif
+                Text(carNote)
                     .font(.footnote)
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

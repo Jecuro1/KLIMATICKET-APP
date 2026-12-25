@@ -11,6 +11,7 @@ import KlimaCore
 /// No accessibility identifiers are needed in the screens: the app presents them itself, the tests flick over the window,
 /// and `PerfFrameMonitor` names what it measures after `PerfFeature.title` (breadcrumb + transition).
 enum PerfFeature: String, CaseIterable {
+    #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
     /// The Fahrplan tab (search form, „Deine Strecken“, „In der Nähe“).
     case planner
     /// A search Innsbruck → Lech, pushed on the Fahrplan stack: the result list.
@@ -27,16 +28,18 @@ enum PerfFeature: String, CaseIterable {
     /// MARK: radarheat – the Pünktlichkeit layer (docs/RADAR_HEATMAP.md): about 900 synthetic trains, the heat cells as map overlays (at most 900),
     /// trains as dots, the summary panel.
     case radarHeat
+    #endif
     /// The Atlas (map of the trips) with the excursion demo year.
     case atlas
     /// „Meine Routen“.
     case routes
-    /// Haltestellen-Detail of Innsbruck Hbf (lines, facilities, departures).
+    /// Haltestellen-Detail of Innsbruck Hbf (lines, facilities; departures with live data).
     case stop
 
     /// The name in the perf report: tab title, or the name `Diagnostics.sheet` / `Diagnostics.screen` records.
     var title: String {
         switch self {
+        #if !NOLIVE
         case .planner: AppTab.planner.title
         case .plannerResults: "Verbindungen"
         case .plannerDetail: "Verbindungsdetail"
@@ -44,6 +47,7 @@ enum PerfFeature: String, CaseIterable {
         case .radarLayers: "Karte mit Ebenen"
         case .radarAll: "Zug-Radar, alle Züge"
         case .radarHeat: "Zug-Radar, Pünktlichkeit"
+        #endif
         case .atlas: "Atlas"
         case .routes: "Meine Routen"
         case .stop: "Haltestelle"
@@ -53,8 +57,11 @@ enum PerfFeature: String, CaseIterable {
     /// Shown as a full-screen cover over the tabs (`PerfPresentHost`); the planner screens live inside the Fahrplan tab.
     var isCover: Bool {
         switch self {
+        #if !NOLIVE
         case .planner, .plannerResults, .plannerDetail: false
-        case .radar, .radarLayers, .radarAll, .radarHeat, .atlas, .routes, .stop: true
+        case .radar, .radarLayers, .radarAll, .radarHeat: true
+        #endif
+        case .atlas, .routes, .stop: true
         }
     }
 }
@@ -69,18 +76,24 @@ final class PerfPresenter {
     var cover: PerfFeature?
 
     static func present(_ feature: PerfFeature, app: AppState) async {
+        #if !NOLIVE
         switch feature {
         case .planner:
             app.selectedTab = .planner   // a tab switch: PerfFrameMonitor times it like any other tab
+            return
         case .plannerResults, .plannerDetail:
             await presentConnections(feature, app: app)
+            return
         case .radar, .radarLayers, .radarAll, .radarHeat, .atlas, .routes, .stop:
-            PerfFrameMonitor.shared.beginPresentation(feature.title)
-            Diagnostics.sheet(feature.title, presented: true)
-            shared.cover = feature
+            break
         }
+        #endif
+        PerfFrameMonitor.shared.beginPresentation(feature.title)
+        Diagnostics.sheet(feature.title, presented: true)
+        shared.cover = feature
     }
 
+    #if !NOLIVE
     /// The search of the `plannerResults` / `plannerDetail` screenshots, driven through `PlannerModel` like they do.
     private static func presentConnections(_ feature: PerfFeature, app: AppState) async {
         let model = app.planner
@@ -104,6 +117,7 @@ final class PerfPresenter {
         Diagnostics.screen(feature.title, visible: true)
         model.path = [.results, .detail(id)]
     }
+    #endif
 }
 
 extension View {
@@ -140,6 +154,7 @@ private struct PerfFeatureCover: View {
 
     var body: some View {
         switch feature {
+        #if !NOLIVE
         case .radar:
             RadarView()
         case .radarLayers:
@@ -148,14 +163,17 @@ private struct PerfFeatureCover: View {
             RadarView(preset: .allTrains)
         case .radarHeat:
             RadarView(preset: .heat)
+        #endif
         case .atlas:
             AtlasScreenshotScene(screen: "map")   // seeds the excursion demo year, then NavigationStack { AtlasView() }
         case .routes:
             SavedRoutesView()
         case .stop:
             PerfStopHost()
+        #if !NOLIVE
         case .planner, .plannerResults, .plannerDetail:
             EmptyView()
+        #endif
         }
     }
 }

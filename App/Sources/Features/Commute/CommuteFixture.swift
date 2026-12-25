@@ -9,22 +9,25 @@ import KlimaCore
 struct CommuteDemoScene {
     var now: Date
     var settings: CommuteSettings
-    /// Pretends live data is unavailable (no consent …); nil = available.
-    var liveUnavailable: LiveDataService.Unavailable?
     /// The detector's guess for the invitation scene.
     var guess: CommuteGuess?
-    var outbound: [Journey]
-    var inbound: [Journey]
+    #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3: without live data a scene is a clock and a plan
+    /// Pretends live data is unavailable (no consent …); nil = available.
+    var liveUnavailable: LiveDataService.Unavailable?
+    var outbound: [Journey] = []
+    var inbound: [Journey] = []
 
     func page(direction: CommuteDirection) -> JourneyPage {
         JourneyPage(journeys: direction == .outbound ? outbound : inbound, realtimeUpdatedAt: now)
     }
+    #endif
 }
 
 enum CommuteFixture {
     static let origin = CommuteEndpoint(stationID: "at:47:1222", name: "St. Anton am Arlberg")
     static let destination = CommuteEndpoint(stationID: "at:47:1187", name: "Innsbruck Hauptbahnhof")
 
+    #if !NOLIVE
     /// One train of the scene: departure clock time, line, delay, platforms, cancelled, ride minutes.
     struct Train {
         var hour: Int
@@ -38,6 +41,7 @@ enum CommuteFixture {
         var cancelled = false
         var minutes = 69
     }
+    #endif
 
     static func scene(_ screen: String, today: Date = Date()) -> CommuteDemoScene {
         let cal = Calendar.vienna
@@ -60,6 +64,22 @@ enum CommuteFixture {
         settings.plan = CommutePlan(weekdays: days, outboundMinute: 7 * 60 + 20, returnMinute: 17 * 60 + 12)
         settings.logsRoundTrip = true
 
+        let now: Date
+        switch screen {
+        case "commuteEvening": now = at(15, 10)
+        default: now = at(7, 4)
+        }
+        let guess = CommuteGuess(origin: origin, destination: destination, rides: 34, days: 17, weeks: 7,
+                                 weekdays: CommutePlan.workdays, outboundMinute: 7 * 60 + 20, returnMinute: 17 * 60 + 10,
+                                 mostlyRoundTrips: false, confidence: .high)
+        let plan = CommuteDemoScene(now: now, settings: settings,
+                                    guess: screen == "commuteSetup" || screen.hasPrefix("commuteSettings") ? guess : nil)
+        #if NOLIVE
+        return plan
+        #else
+        var scene = plan
+        scene.liveUnavailable = screen == "commuteNoConsent" ? .consentUndecided : nil
+
         let morningRows: [Train]
         switch screen {
         case "commuteDelayed", "commuteAX5", "commuteAX5Rows", "commuteAX5Bottom":
@@ -81,21 +101,13 @@ enum CommuteFixture {
                            Train(hour: 17, minute: 40, category: "REX", number: "5131", direction: "Landeck-Zams", delay: 3, platform: "7", minutes: 88),
                            Train(hour: 18, minute: 12, category: "RJX", number: "169", direction: "Zürich HB", platform: "5")]
 
-        let now: Date
-        switch screen {
-        case "commuteEvening": now = at(15, 10)
-        default: now = at(7, 4)
-        }
-        let guess = CommuteGuess(origin: origin, destination: destination, rides: 34, days: 17, weeks: 7,
-                                 weekdays: CommutePlan.workdays, outboundMinute: 7 * 60 + 20, returnMinute: 17 * 60 + 10,
-                                 mostlyRoundTrips: false, confidence: .high)
-        return CommuteDemoScene(now: now, settings: settings,
-                                liveUnavailable: screen == "commuteNoConsent" ? .consentUndecided : nil,
-                                guess: screen == "commuteSetup" || screen.hasPrefix("commuteSettings") ? guess : nil,
-                                outbound: morningRows.map { journey($0, day: today, outbound: true) },
-                                inbound: eveningRows.map { journey($0, day: today, outbound: false) })
+        scene.outbound = morningRows.map { journey($0, day: today, outbound: true) }
+        scene.inbound = eveningRows.map { journey($0, day: today, outbound: false) }
+        return scene
+        #endif
     }
 
+    #if !NOLIVE
     /// A direct ride between the two demo stations (the stop names of the planner's demo places).
     static func journey(_ train: Train, day: Date, outbound: Bool) -> Journey {
         let cal = Calendar.vienna
@@ -115,4 +127,5 @@ enum CommuteFixture {
         return Journey(legs: [leg], durationSeconds: train.minutes * 60, changes: 0, refreshToken: "demo-commute-\(train.number)",
                        serviceDays: "täglich")
     }
+    #endif
 }

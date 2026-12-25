@@ -31,10 +31,12 @@ struct TripEdLeg: Identifiable {
     var routeChanged = false
     /// The saved trip this leg edits (nil = a new leg).
     var trip: TripEntity?
+    #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
     // MARK: planner – the live regular price of this leg (docs/OEBB_LIVE.md §E5). `liveKey` = the inputs it was asked for.
     var liveQuote: PriceQuote?
     var liveKey = ""
     var isLoadingLive = false
+    #endif
     /// „Dauer“ of one direction in minutes, 0 = unknown (TripEdDurationRow, docs/TIME_BALANCE.md).  // MARK: timebalance
     var durationMinutes = 0
 
@@ -49,7 +51,9 @@ struct TripEdLeg: Identifiable {
     var fare: Double {
         if let manualFare { return manualFare }
         if let storedFare, keepsStoredPrice { return storedFare }
+        #if !NOLIVE
         if let liveQuote, liveQuote.isLive { return liveQuote.amountEUR }   // MARK: planner
+        #endif
         return estimate?.fareEUR ?? 0
     }
 
@@ -97,7 +101,9 @@ final class TripEditorModel {
     /// Amortisation preview: the ticket's other trips, summed once per ticket period (see `tripEdBaseline`).
     @ObservationIgnored private let openedAt = Date()
     @ObservationIgnored private var baseline: (ticketID: UUID, period: TicketPeriod, value: Double)?
+    #if !NOLIVE
     @ObservationIgnored private var priceTask: Task<Void, Never>?   // MARK: planner
+    #endif
 
     /// Editing: every saved leg of the trip or journey in travel order (empty for a new trip).
     private(set) var editingLegs: [TripEntity] = []
@@ -258,7 +264,9 @@ final class TripEditorModel {
     /// Short explanation under the price ("ÖBB-Standardticket 2. Kl. · Tarif ab 14.12.2025").
     var fareExplanation: String {
         if isFareManual { return "Eigener Preis" }
+        #if !NOLIVE
         if let q = liveQuote { return q.explanation }   // MARK: planner
+        #endif
         if showsStoredFare {
             guard let e = estimate else { return "Beim Erfassen gespeichert" }
             return "Beim Erfassen gespeichert · aktuell \(Format.euroPrecise(e.fareEUR))"
@@ -267,6 +275,9 @@ final class TripEditorModel {
         return "Preis wird nach Wahl von Start und Ziel geschätzt"
     }
 
+    #if NOLIVE
+    var isOfficialPrice: Bool { !isFareManual && !showsStoredFare && estimate?.method == .officialTable }
+    #else
     var isOfficialPrice: Bool { !isFareManual && !showsStoredFare && (estimate?.method == .officialTable || liveQuote?.isLive == true) }
 
     // MARK: planner – live price (docs/OEBB_LIVE.md §E5)
@@ -279,23 +290,31 @@ final class TripEditorModel {
     }
 
     var isLoadingLivePrice: Bool { legs[selectedLeg].isLoadingLive }
+    #endif
 
     /// Where the selected leg's price comes from; nil for a saved price that stays as it was (legacy text).
     var priceBadge: PriceSourceBadge.Source? {
         if isFareManual { return .edited }
+        #if !NOLIVE
         if let q = liveQuote { return .live(q.provider ?? "ÖBB") }
         if isLoadingLivePrice { return .loading }
+        #endif
         if showsStoredFare || (legs[selectedLeg].storedFare != nil && legs[selectedLeg].keepsStoredPrice) { return nil }
         guard let e = estimate else { return nil }
-        let offline = app.live.consent == .granted && app.live.priceUnavailable == .offline
+        #if !NOLIVE
+        if app.live.consent == .granted, app.live.priceUnavailable == .offline, e.method == .officialTable || e.method == .cityTicket {
+            return .offline
+        }
+        #endif
         switch e.method {
-        case .officialTable, .cityTicket: return offline ? .offline : .table
+        case .officialTable, .cityTicket: return .table
         case .distanceTariff: return .estimate
         case .liveOebb, .liveVerbund: return .table
         case .manual: return .edited
         }
     }
 
+    #if !NOLIVE
     /// „✓ stimmt mit der Tarif-Tabelle überein“ / „Tarif-Tabelle: € 23,50“ under a live price.
     var liveComparison: String? {
         guard let q = liveQuote, let e = estimate, e.method == .officialTable || e.method == .cityTicket else { return nil }
@@ -359,6 +378,7 @@ final class TripEditorModel {
         legs[selectedLeg].liveQuote = nil
         schedulePriceRefresh(force: true)
     }
+    #endif
 
     /// Federal states touched by the whole trip (for regional ticket comparison).
     var states: [String] {
@@ -612,12 +632,14 @@ final class TripEditorModel {
                                                           mode: legs[index].mode, travelClass: travelClass, discount: discount,
                                                           date: date)
         }
+        #if !NOLIVE
         // MARK: planner – a live price belongs to the inputs it was asked for; any change asks again.
         for index in legs.indices where legs[index].liveKey != liveKey(index) {
             legs[index].liveQuote = nil
             legs[index].liveKey = liveKey(index)
         }
         schedulePriceRefresh()
+        #endif
     }
 
     /// Value of `ticket`'s period without the trip being edited, from the trips saved before the sheet opened (the one this
@@ -660,11 +682,8 @@ final class TripEditorModel {
             trip.priceFetchedAt = nil
         } else if leg.storedFare != nil, leg.keepsStoredPrice {
             return
-        } else if let q = leg.liveQuote, q.isLive {
-            trip.priceSourceRaw = q.source.rawValue
-            trip.priceProvider = q.provider ?? ""
-            trip.priceProduct = q.productName ?? ""
-            trip.priceFetchedAt = q.fetchedAt
+        } else if applyLiveProvenance(to: trip, leg: leg) {
+            return
         } else if let e = leg.estimate {
             switch e.method {
             case .officialTable: trip.priceSourceRaw = PriceSource.table.rawValue
@@ -675,6 +694,20 @@ final class TripEditorModel {
             trip.priceProduct = ""
             trip.priceFetchedAt = nil
         }
+    }
+
+    /// True when the leg's price is a live one (its source is then on the trip).
+    private func applyLiveProvenance(to trip: TripEntity, leg: TripEdLeg) -> Bool {
+        #if NOLIVE
+        return false
+        #else
+        guard let q = leg.liveQuote, q.isLive else { return false }
+        trip.priceSourceRaw = q.source.rawValue
+        trip.priceProvider = q.provider ?? ""
+        trip.priceProduct = q.productName ?? ""
+        trip.priceFetchedAt = q.fetchedAt
+        return true
+        #endif
     }
 
     /// Persists the trip – or every leg of the journey – in one commit (inserts, updates, legs dropped while editing are

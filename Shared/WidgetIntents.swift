@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import AppIntents
 import Foundation
 import KlimaCore
@@ -102,3 +103,4 @@ struct LiveFollowSetIntent: SetValueIntent {
         return .result()
     }
 }
+#endif

@@ -73,6 +73,7 @@ final class AutoRunner {
         }
     }
 
+    #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
     /// After every answer of „Live verfolgen“ (foreground polling and the background refresh). Uses that answer only. Awaited by
     /// the follow, so a notice of the background refresh is posted before iOS suspends the app again.
     func followUpdated(target: LiveFollowTarget, snapshot: LiveFollowSnapshot) async {
@@ -87,6 +88,7 @@ final class AutoRunner {
             await handle(verdict, rule: rule, app: AppDelegate.appState)
         }
     }
+    #endif
 
     /// The rules changed (editor, switch, template, master switch). `asksPermission`: a rule was switched on – the system
     /// asks once, as for the route reminders.
@@ -230,7 +232,9 @@ final class AutoRunner {
             }
             switch incoming.kind {
             case .ticketDeadline: app.selectedTab = .ticket
+            #if !NOLIVE
             case .followDelay: app.selectedTab = .planner
+            #endif
             case .tripLogged: app.selectedTab = .trips
             default: app.selectedTab = .overview
             }
@@ -401,6 +405,9 @@ final class AutoRunner {
 
     // MARK: Follow
 
+    #if NOLIVE
+    static func currentFollowFact() -> AutoFollowFact? { nil }
+    #else
     static func currentFollowFact() -> AutoFollowFact? {
         let tracker = LiveFollowTracker.shared
         guard let target = tracker.target, let snapshot = tracker.snapshot else { return nil }
@@ -415,6 +422,7 @@ final class AutoRunner {
                               delayMinutes: AutoFollowFact.minutes(fromDelaySeconds: seconds), isFinished: snapshot.stage.isFinished,
                               updatedAt: updatedAt)
     }
+    #endif
 }
 
 /// A Testlauf: the verdict and the facts it was made from.

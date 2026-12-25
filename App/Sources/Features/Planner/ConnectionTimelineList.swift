@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -139,3 +140,4 @@ struct TimelineList: View {
 private extension String {
     var nonEmpty: String? { isEmpty ? nil : self }
 }
+#endif

@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -220,3 +221,4 @@ struct PlannerSkeletonList: View {
             .frame(maxWidth: width == nil ? .infinity : nil)
     }
 }
+#endif

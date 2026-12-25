@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import ActivityKit
 import Foundation
 import AlarmKit
@@ -276,3 +277,4 @@ final class SystemExitAlarmScheduler: ExitAlarmScheduling {
         await MainActor.run { onEvent?(.failed(content.id)) }
     }
 }
+#endif

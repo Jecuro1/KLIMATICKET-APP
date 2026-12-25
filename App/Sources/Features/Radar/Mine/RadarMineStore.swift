@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import KlimaCore
 
@@ -69,3 +70,4 @@ final class RadarMineStore {
         try? url.setResourceValues(values)
     }
 }
+#endif

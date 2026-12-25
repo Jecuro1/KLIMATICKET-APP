@@ -9,6 +9,7 @@ import KlimaCore
 // 4. the first connection cancelled or 10+ minutes late: a banner with the better connection of the same search.
 // Without live data the card works from the plan and offers the consent once. It renders nothing when the mode is off and there
 // is nothing to ask, and nothing in CI scenes other than its own (other tracks' screenshots stay as they were).
+// A build without live data (NOLIVE, docs/APP_STORE_PLAN.md, T3) has the faces 1 and 2, and inside the window the plan card.
 
 struct CommuteCardSection: View {
     /// The Übersicht's trips (newest first) – the detector reads the last 56 days.
@@ -94,23 +95,29 @@ private struct DetectKey: Hashable {
 struct CommuteActiveCard: View {
     let now: Date
 
+    #if !NOLIVE
     @Environment(AppState.self) private var app
     @Environment(\.scenePhase) private var scenePhase
     /// An app sheet (Einstellungen, the trip editor …) covers the Übersicht: the card is not on screen, the refreshes pause.
     @Environment(\.ambientSkyPaused) private var isCoveredBySheet
     /// The card is (at least a sliver) inside the Übersicht's scroll view; scrolled away, the refreshes pause.
     @State private var isVisible = true
+    #endif
     private var model: CommuteModel { .shared }
 
     var body: some View {
         switch model.windowState(at: now) {
         case .live(let slot):
+            #if NOLIVE
+            CommutePlanCard(slot: slot, now: now)
+            #else
             CommuteLiveCard(slot: slot, now: now)
                 .onScrollVisibilityChange(threshold: 0.05) { isVisible = $0 }
                 .task(id: RefreshKey(slot: slot, direction: model.direction(for: slot), generation: app.live.generation,
                                      active: isOnScreen, unavailable: model.liveUnavailable(app.live) != nil)) {
                     await refreshLoop(slot: slot)
                 }
+            #endif
         case .upcoming(let slot):
             CommuteCompactCard(slot: slot, now: now)
         case .inactive:
@@ -120,6 +127,7 @@ struct CommuteActiveCard: View {
         }
     }
 
+    #if !NOLIVE
     /// The app is active, the card is scrolled into view and no sheet covers it (an app sheet, or the card's own setup sheet).
     private var isOnScreen: Bool {
         scenePhase == .active && isVisible && !isCoveredBySheet && !model.showsSetup
@@ -137,8 +145,10 @@ struct CommuteActiveCard: View {
             await model.refresh(app: app, slot: slot)
         }
     }
+    #endif
 }
 
+#if !NOLIVE
 private struct RefreshKey: Hashable {
     var slot: CommuteSlot
     var direction: CommuteDirection
@@ -146,3 +156,4 @@ private struct RefreshKey: Hashable {
     var active: Bool
     var unavailable: Bool
 }
+#endif

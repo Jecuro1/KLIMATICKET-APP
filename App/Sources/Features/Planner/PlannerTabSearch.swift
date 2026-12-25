@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 
 /// The Fahrplan's search field (docs/OEBB_LIVE.md §E1): on iOS 26 the search-role tab turns the tab bar into a search
@@ -31,3 +32,4 @@ extension View {
     /// MARK: planner – the search-role tab's field.
     func plannerTabSearch() -> some View { modifier(PlannerTabSearch()) }
 }
+#endif

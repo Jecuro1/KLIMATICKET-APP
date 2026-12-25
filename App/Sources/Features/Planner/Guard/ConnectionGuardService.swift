@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import UIKit
 import KlimaCore
@@ -521,3 +522,4 @@ extension PlannerModel {
         startSearch()
     }
 }
+#endif

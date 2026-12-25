@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import KlimaCore
 
@@ -20,3 +21,4 @@ final class NoopRideActivityController: RideActivityControlling {
     func update(_ id: String, _ snapshot: LiveJourneySnapshot) async {}
     func end(_ id: String, final snapshot: LiveJourneySnapshot?, dismissAfter: TimeInterval) async {}
 }
+#endif

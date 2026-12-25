@@ -19,6 +19,16 @@ struct CalendarExplainSheet: View {
     private static let staysHere = "Nichts davon geht an einen Server, in eine KI, in eine Statistik oder in die Cloud-Synchronisierung."
     #endif
 
+    /// Which arrival the card proposes, and where it leads.
+    private var proposal: String {
+        let found = "Steht bei einem Termin ein Bahnhof oder ein Ort mit eindeutigem Bahnhof, liegt in der Übersicht ein Vorschlag: Ankunft \(CalendarBuffer.clamp(bufferMinutes)) Minuten vor Beginn"
+        #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+        return found + "."
+        #else
+        return found + ", mit einem Tipp in den Fahrplan."
+        #endif
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
@@ -26,7 +36,7 @@ struct CalendarExplainSheet: View {
                     hero.reveal(.focus, order: 0)
                     block(symbol: "calendar.badge.checkmark", tint: Theme.glacier, title: "Was KlimaBilanz tut",
                           lines: ["Es schaut in die nächsten 14 Tage der Kalender, die du auswählst.",
-                                  "Steht bei einem Termin ein Bahnhof oder ein Ort mit eindeutigem Bahnhof, liegt in der Übersicht ein Vorschlag: Ankunft \(CalendarBuffer.clamp(bufferMinutes)) Minuten vor Beginn, mit einem Tipp in den Fahrplan.",
+                                  proposal,
                                   "Am Tag danach fragt es, ob du gefahren bist – erfasst wird nur, was du bestätigst."])
                         .reveal(order: 1)
                     block(symbol: "lock.fill", tint: Theme.pine, title: "Was gelesen und was gespeichert wird",
@@ -34,9 +44,11 @@ struct CalendarExplainSheet: View {
                                   "Gespeichert werden keine Titel und keine Ortsangaben. Für „Kein Zug“ und „Später“ merkt sich die App nur einen Prüfwert des Termins (höchstens 60 Tage), für „Warst du gefahren?“ den erkannten Bahnhof und die Uhrzeit, bis zwei Tage danach.",
                                   Self.staysHere])
                         .reveal(order: 2)
+                    #if !NOLIVE
                     block(symbol: "tram.fill", tint: Theme.dusk, title: "Wann die ÖBB gefragt werden",
                           lines: ["Erst wenn du bei einem Vorschlag „Verbindung suchen“ tippst – und nur, wenn du Live-Daten erlaubt hast. Dann gehen zwei Bahnhöfe und eine Uhrzeit an die ÖBB-Fahrplanauskunft, nie der Termin."])
                         .reveal(order: 3)
+                    #endif
                     block(symbol: "exclamationmark.triangle.fill", tint: Theme.dawn, title: "Wo es sich irren kann",
                           lines: ["Lieber kein Vorschlag als ein falscher: Nur eindeutige Bahnhofsnamen zählen. Eine Straße ohne Ort, „Zoom“ oder „Büro“ bringen nichts.",
                                   "Steht nur ein Ort im Termin – auch mit Straße davor –, nimmt die App seinen Hauptbahnhof oder den Bahnhof gleichen Namens und schreibt „ungefähr“ dazu."])

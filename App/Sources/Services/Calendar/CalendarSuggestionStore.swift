@@ -182,6 +182,14 @@ final class CalendarSuggestionStore {
         return until
     }
 
+    #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+    /// „Ich fahre hin“: the card has done its part and goes; „Warst du gefahren?“ comes the day after the event, as for every card shown.
+    func accept(_ suggestion: CalendarSuggestion) {
+        update { $0.snooze(key: suggestion.key, until: suggestion.start) }
+        recompute()
+    }
+    #endif
+
     func undoSnooze(_ suggestion: CalendarSuggestion) {
         update { $0.snoozed[suggestion.key] = nil }
         recompute()

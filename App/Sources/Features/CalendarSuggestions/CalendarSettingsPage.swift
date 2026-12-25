@@ -176,7 +176,9 @@ struct CalendarSettingsPage: View {
                 privacyLine("iphone", "Gelesen wird nur auf diesem iPhone, solange KlimaBilanz offen ist – nie im Hintergrund.")
                 privacyLine("tray", "Gespeichert werden keine Titel und keine Ortsangaben – nur Prüfwerte für „Kein Zug“ und „Später“ (höchstens 60 Tage), für „Warst du gefahren?“ Bahnhof und Uhrzeit bis zwei Tage danach.")
                 privacyLine("network.slash", Self.staysHere)
+                #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
                 privacyLine("tram", "„Verbindung suchen“ fragt die ÖBB nur mit deiner Live-Daten-Erlaubnis – mit zwei Bahnhöfen und einer Uhrzeit.")
+                #endif
             }
             .padding(.vertical, Theme.Spacing.xxs)
             .listRowBackground(Theme.surface)

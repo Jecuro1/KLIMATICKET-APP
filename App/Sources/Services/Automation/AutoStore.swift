@@ -24,6 +24,9 @@ final class AutoStore {
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var persists: Bool
+    /// MARK: appstore – stored rules this build cannot run: „Verspätung“ needs „Live verfolgen“ (docs/APP_STORE_PLAN.md, T3), so a rule of
+    /// another build or a restored backup would sit in the list and never fire. It is in no list, and it stays stored.
+    @ObservationIgnored private var parked: [AutoRule] = []
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -32,6 +35,8 @@ final class AutoStore {
             book = AutoRuleBook.decode(defaults.data(forKey: Self.bookKey))
             log = AutoLog.decode(defaults.data(forKey: Self.logKey))
             ledger = AutoLedger.decode(defaults.data(forKey: Self.ledgerKey))
+            parked = book.rules.filter { !AutoTriggerKind.offered.contains($0.trigger.kind) }
+            book.rules.removeAll { !AutoTriggerKind.offered.contains($0.trigger.kind) }
         } else {
             book = AutoRuleBook()
             log = AutoLog()
@@ -115,6 +120,7 @@ final class AutoStore {
     /// „Alle Daten löschen“: the rules, their log and ledger go.
     func deleteAll() {
         book = AutoRuleBook()
+        parked = []
         log = AutoLog()
         ledger = AutoLedger()
         for key in [Self.bookKey, Self.logKey, Self.ledgerKey] { persist(nil, key: key) }
@@ -138,7 +144,8 @@ final class AutoStore {
         change(&copy)
         guard copy != book else { return }
         book = copy
-        persist(book.encoded(), key: Self.bookKey)
+        copy.rules += parked
+        persist(copy.encoded(), key: Self.bookKey)
     }
 
     private func persist(_ data: Data?, key: String) {

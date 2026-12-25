@@ -3,6 +3,7 @@ import KlimaCore
 import Observation
 import SwiftUI
 
+#if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
 /// What the departures section shows (ENRICH_SPEC §4.4, docs/COMMUTE.md §12). MARK: commute – the next departures come from
 /// one HAFAS station board (`LiveStopDepartureProvider`) as the Fahrplan's board rows.
 enum DeparturesState: Equatable {
@@ -21,6 +22,7 @@ enum StopFeatureFlags {
     /// The „Nächste Abfahrten“ section. Off: `StopDeparturesSection` renders nothing.
     static let showsDepartures = true   // MARK: commute – reviewed in the stopDetailDepartures screenshots
 }
+#endif
 
 /// State of one stop detail: loads `StopDetails` from the place index (built in the background at launch).
 @MainActor
@@ -32,12 +34,14 @@ final class StopDetailModel {
     private(set) var phase: Phase = .loading
     private(set) var details: StopDetails?
     private(set) var index: PlaceIndex?
+    #if !NOLIVE
     var departures: DeparturesState = .unavailable(nil)
     /// MARK: commute – when the last board answer (or empty answer) arrived; the section asks at most once a minute.
     @ObservationIgnored private var lastDepartureFetch: Date?
     @ObservationIgnored private var isLoadingDepartures = false
     /// MARK: commute – the stop has no ÖBB board (see `DeparturesState.unknownStop`): this detail stops asking.
     @ObservationIgnored private var stopIsUnknown = false
+    #endif
 
     init(placeID: String) {
         self.placeID = placeID
@@ -59,6 +63,7 @@ final class StopDetailModel {
         phase = details == nil ? .missing : .loaded
     }
 
+    #if !NOLIVE
     // MARK: commute – departures
 
     /// One board request for the stop, unless the last answer is younger than a minute or one is running. Without live data
@@ -94,6 +99,7 @@ final class StopDetailModel {
             withMotion(Motion.smooth) { departures = .failed }
         }
     }
+    #endif
 
     /// Ids a stored trip may use for this stop (the place id and the ids of the previous station list).
     var tripStationIDs: Set<String> {

@@ -4,12 +4,22 @@ import KlimaCore
 // MARK: calendarsuggestions – what the buttons of a card do (docs/CALENDAR_SUGGESTIONS.md §2): „Verbindung suchen“ opens the Fahrplan
 // with the station and „an“ the arrival (the Fahrplan asks the ÖBB only with live consent – it shows its own consent state otherwise),
 // „Kein Zug“ and „Später“ hide the card with „Rückgängig“ in the toast, „Fahrt erfassen“ opens the editor prefilled.
+// MARK: appstore – a build without live data has no Fahrplan: „Ich fahre hin“ takes the place of „Verbindung suchen“.
 
 @MainActor
 struct CalendarActions {
     let app: AppState
     private var store: CalendarSuggestionStore { .shared }
 
+    #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+    func accept(_ suggestion: CalendarSuggestion) {
+        withMotion(Motion.smooth) { store.accept(suggestion) }
+        app.showToast("checkmark.circle.fill", "Gute Fahrt", "Am Tag nach dem Termin fragt KlimaBilanz, ob du gefahren bist",
+                      actionTitle: "Rückgängig", haptic: .tap) {
+            withMotion(Motion.smooth) { CalendarSuggestionStore.shared.undoSnooze(suggestion) }
+        }
+    }
+    #else
     /// The Fahrplan from where you usually start to the matched station, arriving by start − buffer (the planner's „Ankunft“ mode).
     /// Without a known start the Fahrplan keeps its own (the current location) and only the destination and the time are set.
     func searchConnection(_ suggestion: CalendarSuggestion) {
@@ -26,6 +36,7 @@ struct CalendarActions {
         planner.setWhen(suggestion.arrival, arrival: true)
         planner.startSearch()
     }
+    #endif
 
     func dismiss(_ suggestion: CalendarSuggestion) {
         withMotion(Motion.smooth) { store.dismiss(suggestion) }

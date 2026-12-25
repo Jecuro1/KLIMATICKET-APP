@@ -18,7 +18,9 @@ struct TripEdPriceCard: View {
     /// "1" of "150").
     @State private var shownHint: TripEdFareHint?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #if !NOLIVE
     @Environment(AppState.self) private var app   // MARK: planner
+    #endif
 
     var body: some View {
         SurfaceCard(padding: 0, cornerRadius: Theme.Radius.formGroup) {
@@ -30,6 +32,7 @@ struct TripEdPriceCard: View {
                         .font(.footnote)
                         .foregroundStyle(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
                     // MARK: planner – live vs. table, the manual refresh and the one-time consent
                     if let comparison = model.liveComparison {
                         Text(comparison).font(.footnote.weight(.medium)).foregroundStyle(comparison.hasPrefix("✓") ? Theme.positiveText : Theme.textSecondary)
@@ -46,6 +49,7 @@ struct TripEdPriceCard: View {
                     if app.live.consent == .undecided, !LaunchMode.isSandboxed, model.estimate != nil, !model.isFareManual {
                         LiveConsentCard(style: .inline).padding(.top, Theme.Spacing.xs).motionTransition(.rise)
                     }
+                    #endif
                     if let shownHint {
                         TripEdFareHintCallout(hint: shownHint, onFix: applyFix)
                             .padding(.top, Theme.Spacing.xxs)

@@ -45,10 +45,11 @@ struct AlarmsView: View {
             if model.isLoaded && model.items.isEmpty {
                 Section {
                     EmptyStateView(symbol: "bell.slash", title: "Keine Alarme",
-                                   message: "Erinnerungen stellst du bei Routen mit Zeitplan, bei Tickets und bei Abfahrten. Sie erscheinen dann hier.")
+                                   message: Self.emptyMessage)
                         .listRowBackground(Color.clear)
                 }
             }
+            #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
             Section {
                 Label {
                     Text("Störungen kannst du nicht abonnieren. Sie stehen im Planer unter „Störungen“.")
@@ -62,6 +63,7 @@ struct AlarmsView: View {
             } header: {
                 Text("Störungen")
             }
+            #endif
             Section {
                 NavigationLink {
                     AlarmHistoryView(model: model)
@@ -103,6 +105,12 @@ struct AlarmsView: View {
             Text(deleteMessage(for: item))
         }
     }
+
+    #if NOLIVE
+    private static let emptyMessage = "Erinnerungen stellst du bei Tickets und bei Routen mit Zeitplan (Fahrten › „Mehr“ › Meine Routen). Sie erscheinen dann hier."
+    #else
+    private static let emptyMessage = "Erinnerungen stellst du bei Routen mit Zeitplan, bei Tickets und bei Abfahrten. Sie erscheinen dann hier."
+    #endif
 
     // MARK: Rows
 
@@ -154,8 +162,10 @@ struct AlarmsView: View {
     private func deleteMessage(for item: AlarmItem) -> String {
         switch item.kind {
         case .routeReminder: "Die Erinnerungen dieser Route und ihr Zeitplan werden entfernt. Die Route bleibt erhalten."
+        #if !NOLIVE
         case .liveFollow: "Die Live-Verfolgung endet."
         case .exitAlarm: "Der Aussteige-Wecker wird ausgeschaltet. Die Verfolgung läuft weiter."
+        #endif
         case .weeklySummary: "Der Wochenrückblick ist danach aus."
         case .automation: "Die Regel wird gelöscht, mit ihren geplanten Mitteilungen."   // MARK: automation
         default: "Diese Erinnerung wird entfernt."
@@ -191,7 +201,9 @@ struct AlarmsView: View {
                 } header: {
                     Text("Stand")
                 } footer: {
+                    #if !NOLIVE
                     Text("Live-Mitteilungen kommen sofort und stehen deshalb nicht in dieser Liste. Du findest sie in der Mitteilungs-Zentrale.")
+                    #endif
                 }
             }
         }
@@ -222,6 +234,7 @@ struct AlarmsView: View {
         default:
             break
         }
+        #if !NOLIVE
         if app.live.consent != .granted {
             lines.append(StatusLine(id: "consent", symbol: "antenna.radiowaves.left.and.right.slash", tint: Theme.textSecondary,
                                     text: "Live-Daten sind nicht freigegeben. Live-Verfolgung und Live-Abfahrten bleiben aus.",
@@ -232,6 +245,7 @@ struct AlarmsView: View {
                                     text: "Live-Mitteilungen sind aus. Du schaltest sie unter Einstellungen › Mitteilungen ein.",
                                     action: nil))
         }
+        #endif
         switch PendingNoticeBudget.level(pending: model.pendingCount) {
         case .ok:
             break

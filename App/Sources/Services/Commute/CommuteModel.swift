@@ -7,12 +7,14 @@ import KlimaCore
 // search goes through `CommuteSearch.connections`, which refuses before any I/O when `LiveDataService.timetable` is nil (no
 // consent, switched off, kill switch, offline); the HAFAS client below it shares the app-wide `RequestThrottle`.
 // No background work, no notification, no widget cache: the card says „aktualisiert beim Öffnen“.
+// A build without live data (NOLIVE, docs/APP_STORE_PLAN.md, T3) has no search at all: the card shows the plan.
 
 @MainActor
 @Observable
 final class CommuteModel {
     static let shared = CommuteModel()
 
+    #if !NOLIVE
     enum Failure: Equatable {
         /// No network: the last rows stay (marked) or the plan shows.
         case offline
@@ -34,12 +36,14 @@ final class CommuteModel {
         var slotDeparture: Date
     }
 
-    let store: CommuteSettingsStore
     private(set) var phase: Phase = .idle
     /// Every connection of the last search (the card shows three; the advisor looks at all).
     private(set) var rows: [CommuteRow] = []
     private(set) var fetchedAt: Date?
     private(set) var rowsKey: FetchKey?
+    #endif
+
+    let store: CommuteSettingsStore
     /// The direction picked on the card for one slot („Richtung tauschen“); it ends with that slot.
     private(set) var directionOverride: (slot: CommuteSlot, direction: CommuteDirection)?
     /// klimabilanz://commute: the card pulses once.
@@ -49,8 +53,10 @@ final class CommuteModel {
     /// The guess of the detector for the invitation (computed off the body, see `CommuteCardSection`).
     var guess: CommuteGuess?
 
+    #if !NOLIVE
     @ObservationIgnored private var journeys: [String: Journey] = [:]
     @ObservationIgnored private var isFetching = false
+    #endif
     /// CI scenes: a fixed clock, fixed journeys and a fixed live availability. Never set outside screenshot runs.
     @ObservationIgnored private(set) var demo: CommuteDemoScene?
 
@@ -84,6 +90,7 @@ final class CommuteModel {
         return direction == .outbound ? (origin, destination) : (destination, origin)
     }
 
+    #if !NOLIVE
     /// Why live rows cannot be shown (nil: they can).
     func liveUnavailable(_ live: LiveDataService) -> LiveDataService.Unavailable? {
         if let demo { return demo.liveUnavailable }
@@ -172,12 +179,14 @@ final class CommuteModel {
             throw LiveError.noConnection
         }
     }
+    #endif
 
     static func station(_ id: String, app: AppState) async -> Station? {
         if let known = app.stations.station(id: id) { return known }
         return await app.bundled.station(id: id)
     }
 
+    #if !NOLIVE
     private static func failure(_ error: Error) -> Failure {
         if let commute = error as? CommuteLiveError, commute == .consentRequired { return .unavailable }
         if error is CommuteUnknownStation { return .unknownStation }
@@ -189,6 +198,7 @@ final class CommuteModel {
         default: return .failed
         }
     }
+    #endif
 
     // MARK: Lifecycle
 
@@ -212,13 +222,15 @@ final class CommuteModel {
 
     /// The settings changed (route, plan, mode): the rows – and Siri's copy of them – belong to the old ones.
     func settingsChanged() {
+        #if !NOLIVE
         CommuteSnapshotStore.save(nil)
         rows = []
         journeys = [:]
         fetchedAt = nil
         rowsKey = nil
-        directionOverride = nil
         phase = .idle
+        #endif
+        directionOverride = nil
     }
 
     /// A CI scene: pins the clock, the journeys and the availability; puts the scene's settings in the (memory-only) store.
@@ -235,11 +247,11 @@ final class CommuteModel {
         store.reset()
         settingsChanged()
         guess = nil
-        CommuteSnapshotStore.save(nil)
         CommuteLogQueue.clear()
     }
 }
 
+#if !NOLIVE
 /// The station match found no ÖBB candidate for one end of the route.
 struct CommuteUnknownStation: Error {}
 
@@ -274,3 +286,4 @@ enum CommuteSnapshotStore {
         return try? JSONDecoder().decode(CommuteSnapshot.self, from: data)
     }
 }
+#endif

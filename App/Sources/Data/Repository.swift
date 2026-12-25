@@ -314,11 +314,13 @@ struct Repository {
     private func deleteDeviceOnlyData() {
         for e in allCandidates() { context.delete(e) }   // MARK: tripdetect – proposals and the memory of dismissed pairs
         app.detection.deleteAllLocationData()
+        #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
         ExitAlarmService.shared.deleteAll()               // MARK: exitalarm – nothing of an alarm outlives "Alle Daten löschen"
+        RadarMineStore.shared.deleteAll()                 // MARK: radar2-radarmine – remembered lines and the last stops of „Meine Fahrzeuge“
+        #endif
         CommuteModel.shared.deleteAll()                   // MARK: commute – the Stammstrecke, Siri's last answer and queued logs
         AutoRunner.shared.deleteAll()                     // MARK: automation – the rules, their log and planned notices
         CalendarSuggestionStore.shared.forgetEvents()     // MARK: calendarsuggestions – „Kein Zug“, „Später“, follow-ups (station, time)
-        RadarMineStore.shared.deleteAll()                 // MARK: radar2-radarmine – remembered lines and the last stops of „Meine Fahrzeuge“
         DashLayoutStore.shared.deleteGoals()              // MARK: uebersicht – own goals and which of them popped (the layout stays)
     }
 
@@ -460,8 +462,10 @@ struct Repository {
     /// Writes the widget snapshot and reloads the widget timelines – only when the snapshot really changed.
     func refreshWidgets() {
         Diagnostics.measure("Widgets.refresh") { writeWidgetSnapshot() } // MARK: Diagnostics
+        #if !NOLIVE
         // MARK: widgets – the station list the Abfahrten widget chooses from (offline data; written only when it changed)
         WidgetCacheSync.stationsDidChange(favorites: liveFavorites(), homeStationID: app.settings.homeStationID, stations: app.stations)
+        #endif
         SiriKpiWriter.refresh(self)   // MARK: siri – the table Siri and Kurzbefehle answer from (docs/SIRI_QUESTIONS.md §2)
     }
 

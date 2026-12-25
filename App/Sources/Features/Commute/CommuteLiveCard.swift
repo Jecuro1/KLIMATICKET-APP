@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -10,9 +11,7 @@ struct CommuteLiveCard: View {
     let now: Date
 
     @Environment(AppState.self) private var app
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showsConsent = false
-    @State private var swapTick = 0
     private var model: CommuteModel { .shared }
 
     var body: some View {
@@ -22,7 +21,8 @@ struct CommuteLiveCard: View {
         let advice = CommuteAdvisor.advice(rows: rows, now: now)
         GlassCard(padding: Theme.Spacing.m) {
             VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                header(direction: direction, rows: rows, live: unavailable == nil)
+                CommuteCardHeader(slot: slot, direction: direction, target: countdownTarget(rows: rows, live: unavailable == nil),
+                                  now: now, isPlan: unavailable != nil)
                 if let unavailable {
                     CommutePlanBody(slot: slot, direction: direction, unavailable: unavailable) { showsConsent = true }
                 } else {
@@ -48,49 +48,6 @@ struct CommuteLiveCard: View {
         .motionAnimation(Motion.smooth, value: rows.map(\.id))
         .motionAnimation(Motion.smooth, value: advice?.affected.id)
         .sheet(isPresented: $showsConsent) { CommuteConsentSheet() }
-    }
-
-    // MARK: Header
-
-    private func header(direction: CommuteDirection, rows: [CommuteRow], live: Bool) -> some View {
-        let ends = model.ends(direction)
-        let stacked = typeSize.isAccessibilitySize
-        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Spacing.s))
-                             : AnyLayout(HStackLayout(alignment: .top, spacing: Theme.Spacing.s))
-        return layout {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
-                        .font(.system(size: 12.5, weight: .bold))   // the kicker's own fixed size
-                        .foregroundStyle(Theme.accentText)
-                        .accessibilityHidden(true)
-                    Kicker(text: "Pendeln · \(direction.title)", color: Theme.accentText)
-                }
-                if let ends {
-                    CommuteRouteTitle(from: ends.from.name, to: ends.to.name)
-                }
-            }
-            .layoutPriority(1)
-            if !stacked { Spacer(minLength: Theme.Spacing.xs) }
-            HStack(alignment: .center, spacing: Theme.Spacing.s) {
-                CommuteCountdown(target: countdownTarget(rows: rows, live: live), now: now, isPlan: !live)
-                Button {
-                    swapTick += 1
-                    withMotion(Motion.bouncy) { model.swapDirection(for: slot) }
-                } label: {
-                    Image(systemName: "arrow.left.arrow.right")
-                        .font(.system(size: 15, weight: .bold))
-                        .rotationEffect(.degrees(direction == .outbound ? 0 : 180))
-                        .frame(width: 40, height: 40)
-                        .contentShape(.circle)
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .haptic(.tap, trigger: swapTick)
-                .accessibilityLabel("Richtung tauschen")
-                .accessibilityHint(direction == .outbound ? "Zeigt die Rückfahrt" : "Zeigt die Hinfahrt")
-            }
-        }
     }
 
     /// The departure the countdown counts to: the earliest connection that still runs, by its realtime departure (a late
@@ -183,17 +140,7 @@ struct CommutePlanBody: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
-                Text(CommutePlan.clockText(model.settings.plan.minute(for: direction)))
-                    .font(.system(.title2, design: .rounded, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.textPrimary)
-                Text("laut deinem Plan · \(model.settings.plan.dayText)")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .combine)
+            CommutePlanLine(direction: direction)
             switch unavailable {
             case .consentUndecided:
                 Button(action: onEnable) {
@@ -254,3 +201,4 @@ struct CommuteConsentSheet: View {
         }
     }
 }
+#endif

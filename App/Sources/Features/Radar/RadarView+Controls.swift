@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import MapKit
 import SwiftData
@@ -317,3 +318,4 @@ extension View {
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)   // MARK: radar2-fix-radarmodes – a line over the map, like the status card
     }
 }
+#endif

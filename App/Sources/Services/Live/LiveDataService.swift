@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import Observation
 import KlimaCore
@@ -343,3 +344,4 @@ final class LiveDataService {
         return built
     }
 }
+#endif

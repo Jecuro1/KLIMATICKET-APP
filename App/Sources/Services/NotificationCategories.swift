@@ -3,6 +3,7 @@ import UserNotifications
 /// Every notification category of the app, registered in one place. `setNotificationCategories` replaces the whole set,
 /// so two callers registering their own would drop each other's actions.
 enum NotificationCategories {
+    #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
     /// "Live verfolgen" notices (docs/OEBB_LIVE.md §R8). Actions: details, log the ride, stop following.
     static let followNotice = "live.follow"
     static let followDetails = "live.follow.details"
@@ -12,6 +13,7 @@ enum NotificationCategories {
     static let exitAlarm = "exitalarm"
     static let exitAlarmAcknowledge = "exitalarm.ack"
     static let exitAlarmSnooze = "exitalarm.snooze"
+    #endif
 
     static func registerAll() {
         // MARK: tripdetect – the "Fahrt erkannt?" notice has no action: a ride is never added without looking at it first.
@@ -19,6 +21,8 @@ enum NotificationCategories {
         // placeholder instead: where someone was is nobody's business on a locked screen.
         let suggestion = UNNotificationCategory(identifier: TripDetectionService.notificationCategory, actions: [], intentIdentifiers: [],
                                                 hiddenPreviewsBodyPlaceholder: "Ein Fahrten-Vorschlag wartet in der Übersicht.")
+        var categories = [suggestion] + AutoNotifications.categories   // MARK: automation – „Regel ansehen“ (and „Kurzbefehl starten“ for a rule that offers one), docs/AUTOMATION.md §3
+        #if !NOLIVE
         let follow = UNNotificationCategory(
             identifier: followNotice,
             actions: [
@@ -35,7 +39,8 @@ enum NotificationCategories {
                 UNNotificationAction(identifier: exitAlarmSnooze, title: "5 Min später", options: []),
             ],
             intentIdentifiers: [])
-        // MARK: automation – „Regel ansehen“ (and „Kurzbefehl starten“ for a rule that offers one), docs/AUTOMATION.md §3
-        UNUserNotificationCenter.current().setNotificationCategories(Set([suggestion, follow, exitAlarmCategory] + AutoNotifications.categories))
+        categories += [follow, exitAlarmCategory]
+        #endif
+        UNUserNotificationCenter.current().setNotificationCategories(Set(categories))
     }
 }

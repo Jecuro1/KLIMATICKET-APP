@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -425,3 +426,4 @@ struct RadarSkyTint: View {
         .motionAnimation(Motion.gentle, value: Int(sky.night * 20))
     }
 }
+#endif

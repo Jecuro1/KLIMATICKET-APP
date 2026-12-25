@@ -90,6 +90,7 @@ final class LocalAssistant {
         previewState = state
     }
 
+    #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
     // MARK: Trip query ("Suche in Worten")
 
     struct TripQueryResult {
@@ -120,6 +121,7 @@ final class LocalAssistant {
         let source: AssistantSource = isDemo ? .demo : draft.source
         return TripQueryResult(draft: draft, origin: origin, destination: destination, unresolved: unresolved, source: source)
     }
+    #endif
 
     // MARK: Balance ("Warum lohnt sich mein Ticket?")
 
@@ -148,6 +150,7 @@ final class LocalAssistant {
         return AssistantText(text: text, source: .model)
     }
 
+    #if !NOLIVE
     // MARK: Route suggestion wording
 
     func routeWording(_ suggestion: RouteTimeSuggestion, fromName: String, toName: String) async -> AssistantText {
@@ -162,6 +165,7 @@ final class LocalAssistant {
         }
         return AssistantText(text: text, source: .model)
     }
+    #endif
 
     // MARK: Checks
 
@@ -175,6 +179,7 @@ final class LocalAssistant {
     }
 }
 
+#if !NOLIVE
 /// Maps a typed place to a station without guessing: an exact name or alias, or a search hit whose first word is the same.
 enum AssistantStationMatch {
     static func station(for text: String, in index: StationIndex) -> Station? {
@@ -192,3 +197,4 @@ enum AssistantStationMatch {
         return first.trimmingCharacters(in: CharacterSet(charactersIn: "."))
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import ActivityKit
 import Foundation
 import KlimaCore
@@ -56,3 +57,4 @@ final class FollowActivityController {
         Activity<FollowActivityAttributes>.activities.first { $0.id == id }
     }
 }
+#endif

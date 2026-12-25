@@ -5,6 +5,7 @@ import KlimaCore
 // „Meine Routen“ in `-KBDemo` and the CI screenshots (`routesList`, `routeDetail`, `routeEdit`): the demo favourites of
 // DemoData, departures that are fixed and relative to now, and no network.
 
+#if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
 /// The demo departures of a saved route (only with `-KBDemo`; the live cache is never read in demo mode).
 enum SavedRouteDemo {
     static func connections(for route: FavoriteRouteEntity, now: Date) -> [WidgetConnection] {
@@ -22,6 +23,7 @@ enum SavedRouteDemo {
         }
     }
 }
+#endif
 
 struct RoutesScreenshotHost: View {
     static let screens: Set<String> = ["routesList", "routeDetail", "routeEdit"]

@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -126,3 +127,4 @@ extension RadarView {
         return RadarMarkerStyle(size: display.size, dots: display.label == .dots || compact, arrows: display.arrows, destination: destination)
     }
 }
+#endif

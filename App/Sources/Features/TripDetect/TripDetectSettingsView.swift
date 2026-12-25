@@ -22,11 +22,19 @@ struct TripDetectSettingsState: Equatable {
     var liveConsentGranted = false
 
     @MainActor
-    static func live(_ service: TripDetectionService, liveConsent: Bool) -> TripDetectSettingsState {
-        TripDetectSettingsState(isEnabled: service.isEnabled, isAuthorizedAlways: service.isAuthorizedAlways, isDenied: service.isDenied,
-                                isReducedAccuracy: service.isReducedAccuracy, isAvailable: service.isAvailable, points: service.bufferSummary.points, visits: service.bufferSummary.visits,
-                                oldest: service.bufferSummary.oldest, logCount: service.log.entries.count,
-                                timetableLookup: service.timetableLookupEnabled, liveConsentGranted: liveConsent)
+    static func current(_ app: AppState) -> TripDetectSettingsState {
+        let service = app.detection
+        var state = TripDetectSettingsState(isEnabled: service.isEnabled, isAuthorizedAlways: service.isAuthorizedAlways, isDenied: service.isDenied,
+                                            isReducedAccuracy: service.isReducedAccuracy, isAvailable: service.isAvailable,
+                                            points: service.bufferSummary.points, visits: service.bufferSummary.visits,
+                                            oldest: service.bufferSummary.oldest, logCount: service.log.entries.count)
+        #if NOLIVE   // docs/APP_STORE_PLAN.md, T3
+        state.timetableLookup = false
+        #else
+        state.timetableLookup = service.timetableLookupEnabled
+        state.liveConsentGranted = app.live.consent == .granted
+        #endif
+        return state
     }
 }
 
@@ -44,7 +52,7 @@ struct TripDetectSettingsView: View {
     @Query(filter: #Predicate<TripCandidateEntity> { $0.statusRaw == "pending" }) private var pending: [TripCandidateEntity]
 
     private var state: TripDetectSettingsState {
-        preview ?? .live(app.detection, liveConsent: app.live.consent == .granted)
+        preview ?? .current(app)
     }
 
     var body: some View {
@@ -52,7 +60,9 @@ struct TripDetectSettingsView: View {
         List {
             recordSection
             backgroundSection(state)
+            #if !NOLIVE
             timetableSection(state)
+            #endif
             logSection(state)
             dataSection(state)
         }
@@ -164,6 +174,7 @@ struct TripDetectSettingsView: View {
         .padding(.vertical, 4)
     }
 
+    #if !NOLIVE
     private func timetableSection(_ state: TripDetectSettingsState) -> some View {
         Section {
             Toggle(isOn: Binding(get: { state.timetableLookup && state.liveConsentGranted }, set: { app.detection.timetableLookupEnabled = $0 })) {
@@ -179,6 +190,7 @@ struct TripDetectSettingsView: View {
                       : "Braucht deine Zustimmung zu Live-Daten (Einstellungen › Live-Daten). Ohne sie bleibt alles auf dem iPhone und es gibt kein Etikett „Sicher“.")
         }
     }
+    #endif
 
     private func logSection(_ state: TripDetectSettingsState) -> some View {
         Section {

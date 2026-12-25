@@ -5,12 +5,13 @@ import KlimaCore
 // out; this file says what is left, so that a call site can ask instead of carrying an `#if` of its own.
 //   APPSTORE    distributed by Apple: no updater, no links to other stores, no official logos and Wappen
 //   NOACCOUNTS  no sign-in and no sync: everything stays on this iPhone
+//   NOLIVE      no live data: no request to the ÖBB or the VAO, and nothing that would need one
 // Without a condition – the sideload build – everything is there.
 
 enum AppFlavor {
     /// What Einstellungen › Funktionen and the privacy overview may speak of (`FeatureContext.build`). A track that compiles more out
     /// adds its part here.
-    static let features = storePart.union(accountPart)
+    static let features = storePart.union(accountPart).union(livePart)
 
     #if APPSTORE
     private static let storePart = FeatureBuild(withoutFeatures: [.officialLogos], services: [.updateCheck])
@@ -26,6 +27,17 @@ enum AppFlavor {
     private static let accountPart = FeatureBuild.full
     static let dataLoadedSymbol = "checkmark.icloud.fill"
     #endif
+
+    #if NOLIVE
+    /// The two live switches with everything that needs them (Zug-Radar, Störungen, Aussteige-Wecker …).
+    private static let livePart = FeatureBuild(withoutFeatures: [.liveTimetable, .livePrices], services: [.liveConfig],
+                                               recipients: [.oebbTimetable, .oebbShop, .vao])
+    #else
+    private static let livePart = FeatureBuild.full
+    #endif
+
+    /// The ÖBB timetable is there to ask – for the few texts a package words for the app.
+    static let hasTimetable = features.contains(.liveTimetable)
 }
 
 // MARK: - Updates

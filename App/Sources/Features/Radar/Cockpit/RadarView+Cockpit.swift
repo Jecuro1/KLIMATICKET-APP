@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import MapKit
 import KlimaCore
@@ -32,3 +33,4 @@ extension RadarModel {
     /// The train as the latest answer holds it (its position is the server's, not the estimate of the moment).
     func latestVehicle(_ tripID: String) -> RadarVehicle? { store.entries[tripID]?.vehicle }
 }
+#endif

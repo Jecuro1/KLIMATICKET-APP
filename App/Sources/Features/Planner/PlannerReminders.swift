@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import UserNotifications
 import KlimaCore
@@ -50,3 +51,4 @@ enum PlannerReminders {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier(for: journeyID)])
     }
 }
+#endif

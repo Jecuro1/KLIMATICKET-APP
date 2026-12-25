@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import SwiftData
 import KlimaCore
@@ -174,3 +175,4 @@ struct ConnectionDetailView: View {
         switch state { case .scheduled: 0; case .onTime: 1; case .late: 2; case .veryLate: 3; case .cancelled: 4 }
     }
 }
+#endif

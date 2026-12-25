@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -122,3 +123,4 @@ struct RadarDisplayPreview: View {
         .accessibilityLabel("\(RadarModesText.previewHeader): \(display.label.title), \(display.size.title)")
     }
 }
+#endif

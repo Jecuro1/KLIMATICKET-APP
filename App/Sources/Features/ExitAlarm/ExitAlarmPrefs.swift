@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import Foundation
 import Observation
 import KlimaCore
@@ -71,3 +72,4 @@ final class ExitAlarmPrefs {
         alsoForTransfers = defaults.object(forKey: Keys.transfers) == nil ? true : defaults.bool(forKey: Keys.transfers)
     }
 }
+#endif

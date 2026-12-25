@@ -3,22 +3,27 @@ import KlimaCore
 
 // MARK: funktionen – Funktionen › Datenschutz (docs/FUNCTIONS_HUB.md §5): the live counters of this session (ÖBB-Auskunft,
 // Ticketshop, VAO – in memory, from the launch, never a request's content), then every recipient outside the iPhone with what it
-// gets, when, and whether that happens right now; at the end what never leaves the iPhone.
+// gets, when, and whether that happens right now; at the end what never leaves the iPhone. MARK: appstore – a build without live data
+// has no counters: its page opens with who gets anything at all (docs/APP_STORE_PLAN.md, T3).
 
 struct FeaturePrivacyView: View {
+    #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
     /// CI scenes: fixed counters and the clock they were read at (the live session's counters otherwise).
     var demo: FeatureDemoCounters? = nil
+    #endif
     /// CI scene `featuresPrivacyBottom`: scrolled to the end.
     var screenshotScrollsToEnd = false
     /// CI scene `featuresPrivacyServer`: scrolled to this recipient's card (MARK: review-funktionen).
     var screenshotRecipient: FeatureRecipient? = nil
 
     @Environment(AppState.self) private var app
+    #if !NOLIVE
     @State private var counters: [LiveProvider: RequestCounters] = [:]
 
     private static let liveRecipients: [FeatureRecipient] = [.oebbTimetable, .oebbShop, .vao]
     private static let secondsStyle = Date.FormatStyle.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)
         .second(.twoDigits).locale(Locale(identifier: "de_AT"))
+    #endif
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -38,7 +43,9 @@ struct FeaturePrivacyView: View {
     private var list: some View {
         List {
             heroSection
+            #if !NOLIVE
             countersSection
+            #endif
             ForEach(Array(FeaturePrivacy.recipients(in: AppFlavor.features).enumerated()), id: \.element.id) { index, entry in
                 recipientSection(entry, header: index == 0 ? "Wer was bekommt" : nil)
             }
@@ -53,8 +60,49 @@ struct FeaturePrivacyView: View {
         .navigationTitle("Datenschutz")
         .navigationBarTitleDisplayMode(.large)
         .revealScope()
+        #if !NOLIVE
         .task { await poll() }
+        #endif
     }
+
+    #if NOLIVE
+    // MARK: Hero
+
+    /// Who gets anything at all, counted from the table below it.
+    private var heroSection: some View {
+        let names = FeaturePrivacy.recipients(in: AppFlavor.features).map(\.recipient.title)
+        return Section {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                Kicker(text: "Außerhalb des iPhones")
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    CountUpText(value: Double(names.count)) { "\(Int($0.rounded()))" }
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold).monospacedDigit())
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(names.count == 1 ? "Empfänger" : "Empfänger, mehr nicht")
+                        .font(.headline)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                Text(Self.heroText(names))
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, Theme.Spacing.xs)
+            .accessibilityElement(children: .combine)
+            .reveal(.focus, order: 0)
+            .listRowBackground(Theme.surface)
+        }
+    }
+
+    private static func heroText(_ names: [String]) -> String {
+        let who = names.formatted(.list(type: .and).locale(Locale(identifier: "de_AT")))
+        #if NOACCOUNTS
+        return "\(who) – darunter steht, was sie bekommen und wann. Deine Fahrten, Tickets und dein Standort sind nicht dabei."
+        #else
+        return "\(who) – darunter steht, was sie bekommen und wann. Fahrten und Tickets verlassen dein iPhone nur mit einem Konto."
+        #endif
+    }
+    #else
 
     /// Reads the throttle's counters every second while the page is open (an actor read, no request).
     private func poll() async {
@@ -118,6 +166,7 @@ struct FeaturePrivacyView: View {
             SetFooter(text: FeaturePrivacy.counterHonesty(in: AppFlavor.features) + " " + FeaturePrivacy.counterLifetime)
         }
     }
+    #endif
 
     // MARK: Recipients
 
@@ -171,7 +220,13 @@ struct FeaturePrivacyView: View {
     private func recipientState(_ recipient: FeatureRecipient) -> (text: String, tone: FeatureStatusTone) {
         let center = FeatureCenter.shared
         let s = app.settings
+        #if NOLIVE
+        let liveConsent = false
+        #else
+        let liveConsent = app.live.consent == .granted && !app.live.isDemo
+        #endif
         switch recipient {
+        #if !NOLIVE
         case .oebbTimetable, .oebbShop, .vao:
             let switchOn = recipient == .oebbTimetable ? s.liveTimetableEnabled : s.livePricesEnabled
             if center.offlineMode { return ("aus – Offline-Modus", .hidden) }
@@ -184,6 +239,7 @@ struct FeaturePrivacyView: View {
             guard switchOn else { return ("aus", .off) }
             if app.live.config.killSwitch { return ("gerade abgeschaltet", .waiting) }
             return ("an – nur wenn du Live-Daten nutzt", .on)
+        #endif
         // MARK: review-funktionen – without an account the server still gets its settings request at launch; the live
         // configuration comes with the consent even while „Automatisch prüfen“ is off (FeaturePrivacy, Linux tests)
         case .cloud:
@@ -192,13 +248,17 @@ struct FeaturePrivacyView: View {
             return (state.text, FeatureStatusTone(state.activity))
         case .github:
             let state = FeaturePrivacy.githubState(autoCheck: s.autoUpdateCheck, offlineMode: center.offlineMode,
-                                                   liveConsent: app.live.consent == .granted && !app.live.isDemo,
-                                                   in: AppFlavor.features)
+                                                   liveConsent: liveConsent, in: AppFlavor.features)
             return (state.text, FeatureStatusTone(state.activity))
         case .appleMaps:
             return ("wenn eine Karte zu sehen ist", .on)
+        #if NOLIVE
+        case .device, .oebbTimetable, .oebbShop, .vao:   // the last three are in no list here
+            return ("bleibt auf dem iPhone", .on)
+        #else
         case .device:
             return ("bleibt auf dem iPhone", .on)
+        #endif
         }
     }
 
@@ -225,11 +285,16 @@ struct FeaturePrivacyView: View {
         } header: {
             SetSectionHeader(title: "Bleibt auf dem iPhone")
         } footer: {
+            #if NOLIVE
+            SetFooter(text: FeaturePrivacy.networkLine)
+            #else
             SetFooter(text: FeaturePrivacy.networkLine + " " + FeaturePrivacy.consentLine)
+            #endif
         }
     }
 }
 
+#if !NOLIVE
 /// One live provider: its counters as a sentence and the last minute against the app's limit per minute.
 struct FeatureCounterRow: View {
     var recipient: FeatureRecipient
@@ -296,3 +361,4 @@ private struct FeatureMinuteMeter: View {
 struct FeatureDemoCounters {
     var counters: [LiveProvider: RequestCounters]
 }
+#endif

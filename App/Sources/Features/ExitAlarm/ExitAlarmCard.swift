@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -295,3 +296,4 @@ struct ExitAlarmFacts: View {
         locationAuthorization.allowsUpdates && !locationIsApproximate ? "location.fill" : "location.slash"
     }
 }
+#endif

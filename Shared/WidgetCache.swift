@@ -7,6 +7,7 @@ import KlimaCore
 enum WidgetCache {
     static var store: UserDefaults { AppGroup.defaults }
 
+    #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
     // MARK: Consent
 
     static var consent: WidgetConsent {
@@ -26,6 +27,7 @@ enum WidgetCache {
     static var departures: WidgetDepartureCache? { load(WidgetDepartureCache.self, key: WidgetCacheKey.departures) }
     static var disruptions: WidgetDisruptionCache? { load(WidgetDisruptionCache.self, key: WidgetCacheKey.disruptions) }
     static var stations: WidgetStationList? { load(WidgetStationList.self, key: WidgetCacheKey.stations) }
+    #endif
 
     /// Writes `value` (or removes the key for nil) only when the stored value differs. Returns true when the store changed,
     /// so the caller reloads the matching widget timelines only then.
@@ -42,6 +44,7 @@ enum WidgetCache {
         return true
     }
 
+    #if !NOLIVE
     /// Removes every live cache (consent withdrawn, "Live-Cache leeren").
     @discardableResult
     static func clearLive() -> Bool {
@@ -50,6 +53,7 @@ enum WidgetCache {
         let c = write(WidgetDisruptionCache?.none, key: WidgetCacheKey.disruptions)
         return a || b || c
     }
+    #endif
 
     private static func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
         guard let data = store.data(forKey: key) else { return nil }
@@ -65,6 +69,7 @@ enum WidgetCache {
     @discardableResult
     static func setPrivacy(_ value: WidgetPrivacy) -> Bool { write(value, key: WidgetCacheKey.privacy) }
 
+    #if !NOLIVE
     // MARK: Live follow (Live-verfolgen control)
 
     /// Mirror of the followed train: the control shows it on while the app follows a train.
@@ -87,4 +92,5 @@ enum WidgetCache {
         store.removeObject(forKey: WidgetCacheKey.liveFollowRequest)
         return value
     }
+    #endif
 }

@@ -24,6 +24,7 @@ struct RideActivityPresentation: View {
     }
 }
 
+#if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
 /// The Lock Screen content of "Live verfolgen", with the same split.
 struct FollowActivityPresentation: View {
     var attributes: FollowActivityAttributes
@@ -40,6 +41,7 @@ struct FollowActivityPresentation: View {
         }
     }
 }
+#endif
 
 /// "Unterwegs" on the watch: "Zug 07:42", the destination and the time to the arrival (or since the start).
 struct RideSmallActivityView: View {
@@ -60,6 +62,7 @@ struct RideSmallActivityView: View {
     }
 }
 
+#if !NOLIVE
 /// "Live verfolgen" on the watch: "RJX 66 07:42 +3", the destination and the countdown to departure or arrival.
 struct FollowSmallActivityView: View {
     var attributes: FollowActivityAttributes
@@ -80,6 +83,7 @@ struct FollowSmallActivityView: View {
                             tone: state.stage == .cancelled ? .cancelled : ((line.delayMinutes ?? 0) >= 5 ? .late : .normal))
     }
 }
+#endif
 
 /// Short lines for the watch: the headline with the delay, the destination, the running time with its label, and the
 /// data age once it is old.

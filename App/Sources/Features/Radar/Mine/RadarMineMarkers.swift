@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -115,3 +116,4 @@ extension RadarMarkerDecoration {
         return RadarMineText.markerValue(star: badge == .star, number: number, dimmed: emphasis == .dimmed)
     }
 }
+#endif

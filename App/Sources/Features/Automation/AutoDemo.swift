@@ -33,12 +33,10 @@ enum AutoDemo {
     }
 
     static var rules: [AutoRule] {
-        [
+        var rules = [
             AutoRule(id: eveningID, name: "Abendcheck", trigger: .dayWithoutTrip(weekdays: AutoClock.workdays, minuteOfDay: 19 * 60),
                      actions: [.notify(title: "", body: ""), .openAddTrip(fromStationID: nil, toStationID: nil)],
                      createdAt: at(-20, 9, 0), templateID: AutoTemplates.eveningID),
-            AutoRule(id: delayID, name: "Verspätung melden", trigger: .followDelay(minutes: 10), conditions: [.weekdays(AutoClock.workdays)],
-                     cooldownMinutes: 30, createdAt: at(-18, 9, 0), templateID: AutoTemplates.delayID),
             AutoRule(id: milestoneID, name: "Meilensteine feiern", trigger: .milestone(percents: [50, 75, 100]),
                      createdAt: at(-40, 9, 0), templateID: AutoTemplates.milestonesID),
             AutoRule(id: deadlineID, name: "30 Tage vor Ablauf", trigger: .ticketDeadline(daysBefore: 30),
@@ -46,7 +44,16 @@ enum AutoDemo {
             AutoRule(id: bigTripID, name: "Große Fahrt", isEnabled: false, trigger: .tripLogged(AutoTripFilter(minValueEUR: 20)),
                      conditions: [.timeWindow(startMinute: 6 * 60, endMinute: 22 * 60)], createdAt: at(-5, 9, 0)),
         ]
+        #if !NOLIVE   // docs/APP_STORE_PLAN.md, T3
+        rules.insert(AutoRule(id: delayID, name: "Verspätung melden", trigger: .followDelay(minutes: 10), conditions: [.weekdays(AutoClock.workdays)],
+                              cooldownMinutes: 30, createdAt: at(-18, 9, 0), templateID: AutoTemplates.delayID), at: 1)
+        #endif
+        return rules
     }
+
+    /// The scene's rule from the store (after `install`), else as defined above.
+    @MainActor
+    static func rule(_ id: UUID) -> AutoRule { AutoStore.shared.rule(id) ?? rules.first { $0.id == id } ?? rules[0] }
 
     /// `automationBudget`: two daily rules and a working-day one want 38 moments in 14 days – more than the 16 places.
     static var busyRules: [AutoRule] {
@@ -74,29 +81,39 @@ enum AutoDemo {
                   tripDays: [AutoClock.dayKey(at(1, 7, 20), calendar: .vienna)],
                   lastTrip: AutoTripFact(id: UUID(), date: at(-1, 17, 12), createdAt: at(-1, 17, 40), fromName: "Innsbruck Hbf",
                                          toName: "St. Anton am Arlberg", fromStationID: nil, toStationID: nil, modes: [.train], value: 23.5),
-                  follow: AutoFollowFact(tripID: "demo|RJ66", lineName: "RJ 66", stopName: "Innsbruck Hbf", delayMinutes: 12,
-                                         isFinished: false, updatedAt: at(0, 17, 41)))
+                  follow: follow)
     }
+
+    #if NOLIVE
+    private static let follow: AutoFollowFact? = nil
+    #else
+    private static var follow: AutoFollowFact? {
+        AutoFollowFact(tripID: "demo|RJ66", lineName: "RJ 66", stopName: "Innsbruck Hbf", delayMinutes: 12, isFinished: false, updatedAt: at(0, 17, 41))
+    }
+    #endif
 
     static var log: AutoLog {
         func entry(_ id: String, _ rule: UUID, _ name: String, _ date: Date, _ title: String, _ detail: String,
                    _ channel: AutoLogEntry.Channel) -> AutoLogEntry {
             AutoLogEntry(id: id, ruleID: rule, ruleName: name, at: date, title: title, detail: detail, channel: channel)
         }
-        return AutoLog(entries: [
-            entry("d1", delayID, "Verspätung melden", at(0, 7, 31), "Verspätung 12 Min",
-                  "Ausgelöst: Verspätung 12 Min ist mindestens 10 Min (RJ 66, Ausstieg Innsbruck Hbf), Bedingungen erfüllt, kein Cooldown",
-                  .inApp),
+        var entries = [
             entry("d2", eveningID, "Abendcheck", at(-1, 19, 0), "Heute noch keine Fahrt erfasst",
                   "Warst du heute mit den Öffis unterwegs? Tippe hier und trag die Fahrt nach.", .delivered),
             entry("d3", eveningID, "Abendcheck", at(-2, 17, 48), "Heute noch keine Fahrt erfasst",
                   "Abgesagt: an diesem Tag ist schon eine Fahrt erfasst.", .cancelled),
             entry("d4", milestoneID, "Meilensteine feiern", at(-4, 8, 5), "50 % geschafft",
                   "Ausgelöst: 50 % amortisiert – 50 % ist erreicht und für dieses Ticket noch nicht gefeiert", .inApp),
-            entry("d5", delayID, "Verspätung melden", at(-6, 18, 12), "Verspätung 15 Min",
-                  "Ausgelöst: Verspätung 15 Min ist mindestens 10 Min (REX 5, Ausstieg Landeck-Zams), Bedingungen erfüllt, kein Cooldown",
-                  .notification),
-        ])
+        ]
+        #if !NOLIVE
+        entries.insert(entry("d1", delayID, "Verspätung melden", at(0, 7, 31), "Verspätung 12 Min",
+                             "Ausgelöst: Verspätung 12 Min ist mindestens 10 Min (RJ 66, Ausstieg Innsbruck Hbf), Bedingungen erfüllt, kein Cooldown",
+                             .inApp), at: 0)
+        entries.append(entry("d5", delayID, "Verspätung melden", at(-6, 18, 12), "Verspätung 15 Min",
+                             "Ausgelöst: Verspätung 15 Min ist mindestens 10 Min (REX 5, Ausstieg Landeck-Zams), Bedingungen erfüllt, kein Cooldown",
+                             .notification))
+        #endif
+        return AutoLog(entries: entries)
     }
 
     /// Installs a scene: the rules, the log, the ledger and the facts, with the clock pinned.
@@ -110,11 +127,16 @@ enum AutoDemo {
 
 /// Routes the CI scenes (RootView's ScreenshotRouter, `// MARK: automation`).
 struct AutoScreenshotHost: View {
-    static let screens: Set<String> = [
-        "automationList", "automationEditor", "automationTest", "automationLog", "automationBudget", "automationAX5",
+    #if NOLIVE
+    private static let live: Set<String> = []
+    #else
+    private static let live: Set<String> = ["automationTest"]
+    #endif
+    static let screens = live.union([
+        "automationList", "automationEditor", "automationLog", "automationBudget", "automationAX5",
         "automationAX5Rows", "automationListBottom", "automationEditorBottom", "automationSettingsRow",
         "automationDenied", "automationMilestone",   // MARK: review-automatik
-    ]
+    ])
 
     let screen: String
     @State private var isReady = false
@@ -134,7 +156,7 @@ struct AutoScreenshotHost: View {
     private var content: some View {
         switch screen {
         case "automationEditorBottom":
-            AutoRuleEditorView(rule: AutoStore.shared.rule(AutoDemo.bigTripID) ?? AutoDemo.rules[4], isNew: false,
+            AutoRuleEditorView(rule: AutoDemo.rule(AutoDemo.bigTripID), isNew: false,
                                screenshotScrollTarget: "conditions")
         case "automationListBottom":
             AutoRulesView(screenshotScrollTarget: "templates")
@@ -154,13 +176,15 @@ struct AutoScreenshotHost: View {
             .navigationTitle("Einstellungen")
             .navigationBarTitleDisplayMode(.inline)
         case "automationEditor":
-            AutoRuleEditorView(rule: AutoStore.shared.rule(AutoDemo.eveningID) ?? AutoDemo.rules[0], isNew: false)
+            AutoRuleEditorView(rule: AutoDemo.rule(AutoDemo.eveningID), isNew: false)
+        #if !NOLIVE
         case "automationTest":
-            AutoRuleEditorView(rule: AutoStore.shared.rule(AutoDemo.delayID) ?? AutoDemo.rules[1], isNew: false, runsTestOnAppear: true)
+            AutoRuleEditorView(rule: AutoDemo.rule(AutoDemo.delayID), isNew: false, runsTestOnAppear: true)
+        #endif
         case "automationLog":
             AutoLogView()
         case "automationMilestone":
-            AutoRuleEditorView(rule: AutoStore.shared.rule(AutoDemo.milestoneID) ?? AutoDemo.rules[2], isNew: false, runsTestOnAppear: true)
+            AutoRuleEditorView(rule: AutoDemo.rule(AutoDemo.milestoneID), isNew: false, runsTestOnAppear: true)
         default:
             AutoRulesView()
         }

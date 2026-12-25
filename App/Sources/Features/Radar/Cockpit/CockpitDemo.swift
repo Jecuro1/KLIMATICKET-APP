@@ -1,3 +1,4 @@
+#if !NOLIVE   // live data, docs/APP_STORE_PLAN.md, T3
 import SwiftUI
 import KlimaCore
 
@@ -157,3 +158,4 @@ struct CockpitScreenshotHost: View {
             .dynamicTypeSize(screen.hasSuffix("AX5") ? .accessibility5 : .large)
     }
 }
+#endif
