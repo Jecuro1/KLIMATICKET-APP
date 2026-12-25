@@ -119,6 +119,13 @@ switch. The rest of the app asks `AppFlavor.hasTimetable` and `AppFlavor.feature
   hours with the name and key of the ÖBB's iPhone app – another app's identity, which App Review Guideline 5.2.2 rules out and nobody had
   permitted. The normal access is the same as before. Without the net a refusal ends live data at once, until a new `data/live_config.json`
   with a higher `version` is on main. Installed versions up to 1.5.0 read that file too and lose the second identity with it.
+- **`NOLIVE` does not need `NOACCOUNTS`.** `APPSTORE NOLIVE`, the store variant with accounts, compiles in Release and Debug, and none of the texts
+  that only the accounts bring speaks of live data. New code of the accounts that names a live type belongs behind `#if !NOLIVE`.
+
+**T3, checked on macOS on 2026-12-25** (store-check.yml, variant `store`): 0 errors, none of the 22 texts of `NOLIVE` is left in the finished app, and
+no sound of the Wecker: Xcode honours a pattern in `EXCLUDED_SOURCE_FILE_NAMES`. The same check finds all 22 in the sideload app of the same commit.
+The addresses `fahrplan.oebb.at`, `shop.oebbtickets.at` and `anachb.vor.at` are still in the binary, in the part of KlimaCore nobody calls (§5).
+The sideload build is green, with the same 16 compiler warnings as before.
 
 **T7 – TestFlight works.** `.github/workflows/appstore.yml`. Two builds on 2026-12-25, both with the internal testers two to three minutes after
 the upload: 1.5.0 (1003), and 1.5.0 (1007) with T2 and T4 in it. A run takes twenty minutes, plus the wait for a free Mac.
