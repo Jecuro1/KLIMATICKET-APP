@@ -13,6 +13,34 @@ Status 2026-12-25. Written from a read-only audit of review guidelines, privacy,
 - Logos/Landeswappen off in APPSTORE builds. App name "KlimaBilanz". Free, Austria (owner may widen later).
 - Public contact e-mail / name / town for Datenschutz and Impressum: **pending from the owner** – use placeholders; a store build must fail while placeholders remain.
 
+## Done, and how the other tracks use it (overrides the plan text below)
+
+**T0 – the secrets switch nothing on in ios.yml.** The signed step runs only for a release *and* with the repository variable
+`SIGNED_SIDELOAD=true`; it never uploads to TestFlight. `scripts/check_integration.py` fails if a step in `ios.yml` reads a signing
+secret without that gate.
+
+**T1 – the flavors.**
+- **Names:** `APPSTORE`, `NOLIVE`, `NOACCOUNTS` (`scripts/appstore_flavor.py`, the only list). Variant → conditions:
+  `python3 scripts/appstore_flavor.py store|intern [--live "$VAR"] [--accounts "$VAR"]`.
+- **In Swift:** `#if APPSTORE`, `#if !NOLIVE` … in `App/`, `Shared/`, `Widgets/`. **Not in `Packages/`**: Xcode compiles the packages without
+  the conditions, so it would never be true there. `check_integration.py` reports that, and every misspelt condition (`#if NOLIFE` is
+  silently false – the code would stay in the store build).
+- **Check on Linux** (three runs, each sees code the others skip): `tools/typecheck/run.sh` with no define, with
+  `--define "$(python3 scripts/appstore_flavor.py intern)"` and with `--define "$(python3 scripts/appstore_flavor.py store)"`.
+- **Check on macOS, no secrets:** put `[store-build]` (variant store) or `[store-build:intern]` in the commit message, both tags for both, or
+  run *Actions › App-Store-Variante prüfen* by hand. It builds Release for the device and runs `scripts/check_appstore_build.py`.
+- **When a track is done with its compile-outs:** delete its line in `PENDING` in `scripts/check_appstore_build.py`. Until then leftover
+  texts are warnings in CI (`--allow-pending`); without that option – the upload – they are errors. New phrase for `FORBIDDEN`: more than 15
+  bytes, or the name of a type. Swift keeps shorter literals inside the machine code, where no search finds them; of the phrases planned
+  below, `itms-beta`, `sidestore.io`, `ALTAppGroups` and `oebbIPH` were not in the 1.5.0 binary at all.
+- **For T7:** pass every line of `appstore_flavor.py <variant> --build-settings` to `xcodebuild archive` (see `store-check.yml`), run
+  `appstore_plist.py App/Supporting/Info.plist --conditions "$COND" --entitlements App/Supporting/KlimaBilanz.entitlements` after
+  `xcodegen generate`, and `check_appstore_build.py … --signed --app-group … --build-log build/archive.log` before the upload.
+  The settings contain **`TARGETED_DEVICE_FAMILY=1`**: `project.yml` says "1" for the project, but XcodeGen's preset for iOS targets sets
+  "1,2", so the app built today is an iPad app too (`UIDeviceFamily` [1, 2] in the 1.5.0 `.ipa`). With portrait only, App Store Connect
+  is expected to refuse that (iPad multitasking wants all four orientations), and it would ask for iPad screenshots. The sideload build
+  is unchanged.
+
 # PART B: Implementation plan (trunk, small commits on main)
 
 ## 0. Cross-check results: corrections to the six audits

@@ -12,6 +12,7 @@ tools/typecheck/run.sh                      # check this checkout, both targets
 tools/typecheck/run.sh --src /path/to/other/checkout
 tools/typecheck/run.sh --target app|widgets|all
 tools/typecheck/run.sh --fast               # type-check only (no SIL diagnostics), ~2x faster
+tools/typecheck/run.sh --define APPSTORE --define NOLIVE --define NOACCOUNTS   # the App Store variant
 tools/typecheck/run.sh --warnings --notes   # also warnings / the notes attached to each error
 tools/typecheck/run.sh --regen -v           # force regeneration of the SDK stubs, verbose
 ```
@@ -25,6 +26,13 @@ typecheck: 2 error(s) in 41s
 ```
 
 Exit status: 0 = no errors, 1 = errors, 2 = the harness itself failed (e.g. a broken stub).
+
+`--define NAME` (repeatable) switches a compile condition on, so the code behind `#if NAME` is checked instead of its
+`#else`. The App Store variants (docs/APP_STORE_PLAN.md §1) need three runs, because each sees code the others skip: without
+a condition (the sideload build), with `APPSTORE NOACCOUNTS` (variant `intern`) and with `APPSTORE NOLIVE NOACCOUNTS` (variant
+`store`); `--define "$(python3 scripts/appstore_flavor.py store)"` works too. The conditions reach the app and the widget
+extension only: Xcode compiles the local packages without them, so `#if NOLIVE` in `Packages/` would never be true
+(`scripts/check_integration.py` reports it). The last line names the conditions: `typecheck: 0 error(s) in 41s [APPSTORE NOLIVE]`.
 
 `error: failed to produce diagnostic for expression` is a real error too: the expression does not
 type-check, but the compiler could not say why (typical for an overload set reached through implicit
@@ -274,7 +282,7 @@ warns), dropping `MainActor.run` in the `AppDelegate` (the class is inferred `@M
 * Not a build: no linking, asset catalogs, Info.plist / entitlements, code signing, App Intents metadata
   extraction (e.g. the "every App Shortcut phrase must contain `\(.applicationName)`" check), Metal, or
   optimizer-only diagnostics (os_log argument constant-folding).
-* `#if targetEnvironment(simulator)` is evaluated as false (device branch only); `#if DEBUG` is not defined.
+* `#if targetEnvironment(simulator)` is evaluated as false (device branch only); `#if DEBUG` is not defined (use `--define DEBUG`).
 * Hand-written stubs cover what is used today plus the common SwiftUI-interop UIKit API (see 2.). Using other
   UIKit / CoreLocation / UserNotifications / Security / MapKit / ... API produces `has no member` /
   `cannot find` errors that are stub gaps, not code bugs - check the real header and add the declaration

@@ -1,0 +1,100 @@
+name: App-Store-Variante prüfen
+
+# Builds the App Store flavor on macOS without signing and without any secret, and looks at the finished app: the real SDK, app and
+# widget extension in Release with the flavor's compile conditions, then scripts/check_appstore_build.py (privacy manifests, Info.plist,
+# iPhone only, no address of a service the variant lacks, leftover texts). Nothing is uploaded. docs/APP_STORE_PLAN.md, T1.
+#   • "[store-build]" in the commit message of a push checks the variant store, "[store-build:intern]" the variant intern, both tags
+#     check both (ios.yml calls this file)
+#   • by hand: Actions › App-Store-Variante prüfen › Run workflow – only this one job runs
+# On Linux, faster, without the bundle: tools/typecheck/run.sh --define "$(python3 scripts/appstore_flavor.py store)"
+
+on:
+  workflow_call:
+    inputs:
+      variant:
+        type: string
+        default: store
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: "store = für die App-Store-Prüfung (ohne Live-Daten, ohne Konto) · intern = mit Live-Daten, nur für interne Tester"
+        type: choice
+        options: [store, intern]
+        default: store
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Bauen und prüfen (unsigniert)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Variante
+        env:
+          VARIANT: ${{ inputs.variant }}
+          # The same repository variables the upload uses, so this checks what would be uploaded.
+          STORE_LIVE: ${{ vars.APPSTORE_LIVE }}
+          STORE_ACCOUNTS: ${{ vars.APPSTORE_ACCOUNTS }}
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          FLAVOR=(python3 scripts/appstore_flavor.py "$VARIANT" --live "$STORE_LIVE" --accounts "$STORE_ACCOUNTS")
+          COND=$("${FLAVOR[@]}")
+          echo "COND=$COND" >> "$GITHUB_ENV"
+          "${FLAVOR[@]}" --build-settings | tee build/flavor-settings.txt
+
+      - name: Select Xcode
+        run: |
+          CURRENT=$(xcodebuild -version | head -1 | awk '{print $2}')
+          if [ "${CURRENT%%.*}" -lt 26 ]; then
+            XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+            sudo xcode-select -s "$XCODE/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      # A service the variant does not have gets no address (scripts/check_appstore_build.py checks AppConfig.json).
+      - name: App configuration
+        env:
+          TARIFFS_URL: ${{ vars.TARIFFS_URL || format('https://github.com/{0}/releases/latest/download/tariffs.json', github.repository) }}
+          LIVE_URL: ${{ format('https://raw.githubusercontent.com/{0}/main/data/live_config.json', github.repository) }}
+          CLOUD_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          set -euo pipefail
+          case " $COND " in *" NOLIVE "*) ;; *) export LIVE_CONFIG_URL="$LIVE_URL" ;; esac
+          case " $COND " in *" NOACCOUNTS "*) ;; *) export API_BASE_URL="$CLOUD_URL" ;; esac
+          python3 scripts/write_app_config.py App/Resources/AppConfig.json
+
+      - name: Xcode-Projekt (App-Store-Variante)
+        run: |
+          set -euo pipefail
+          xcodegen generate
+          python3 scripts/appstore_plist.py App/Supporting/Info.plist --conditions "$COND" \
+            --entitlements App/Supporting/KlimaBilanz.entitlements
+          xcodebuild -resolvePackageDependencies -project KlimaBilanz.xcodeproj -scheme KlimaBilanz > /dev/null
+
+      - name: Build for device (unsigned)
+        run: |
+          set -euo pipefail
+          SETTINGS=(); while IFS= read -r LINE; do SETTINGS+=("$LINE"); done < build/flavor-settings.txt
+          xcodebuild build \
+            -project KlimaBilanz.xcodeproj -scheme KlimaBilanz -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/store \
+            "${SETTINGS[@]}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            > build/store-build.log 2>&1 || { grep -E "error:" build/store-build.log | sort -u | head -150; tail -40 build/store-build.log; exit 1; }
+
+      # --allow-pending: texts of a compile-out that is still being built are warnings (PENDING in the script). The upload has no such mercy.
+      - name: Fertige App prüfen
+        run: |
+          python3 scripts/check_appstore_build.py --app build/store/Build/Products/Release-iphoneos/KlimaBilanz.app \
+            --conditions "$COND" --build-log build/store-build.log --allow-pending

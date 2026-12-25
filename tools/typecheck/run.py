@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Linux type-check harness for the KlimaBilanz iOS app (see README.md).
 
-    run.py [--src <repo-root>] [--target app|widgets|all] [--warnings] [--notes]
-           [--jobs N] [--keep-going] [--verbose]
+    run.py [--src <repo-root>] [--target app|widgets|all] [--define NAME ...]
+           [--warnings] [--notes] [--jobs N] [--keep-going] [--verbose]
 
 Builds the stub SDK (Stubs/, cached in .build/), compiles the local Swift
 packages listed in project.yml (KlimaCore, KlimaCloud, ...) from the checkout,
@@ -65,6 +65,19 @@ def common_flags(extension, swift_version=5):
              "-diagnostic-style", "llvm"]
     if extension:
         flags += ["-application-extension", "-Xcc", "-DKB_APP_EXTENSION"]
+    return flags
+
+
+def define_flags(names):
+    """`--define` as swiftc flags. Compile conditions belong to the app and the widget extension only: project.yml feeds
+    KB_FLAVOR_CONDITIONS into those two targets, and Xcode compiles the local packages without them - so does build_packages."""
+    flags, seen = [], set()
+    for name in " ".join(names).replace(",", " ").split():
+        if not re.fullmatch(r"[A-Za-z_]\w*", name):
+            die("error: --define wants the name of a compile condition, not %r" % name)
+        if name not in seen:
+            seen.add(name)
+            flags += ["-D", name]
     return flags
 
 
@@ -329,7 +342,7 @@ def typecheck_target(name, src, work, pkg_dirs, plugins, args):
         cmd += ["-I", d]
     cmd += ["-Xfrontend", "-import-module", "-Xfrontend", "FoundationShim",
            "-Xfrontend", "-import-module", "-Xfrontend", "KBAvailability",
-           ] + common_flags(t["extension"])
+           ] + common_flags(t["extension"]) + define_flags(args.define)
     for p in plugins:
         cmd += ["-load-plugin-library", p]
     if not args.warnings:
@@ -412,6 +425,9 @@ def main():
     ap.add_argument("--src", default=os.path.dirname(os.path.dirname(HERE)),
                     help="repository root to check (default: the checkout containing this tool)")
     ap.add_argument("--target", choices=["app", "widgets", "all"], default="all")
+    ap.add_argument("--define", "-D", action="append", default=[], metavar="NAME",
+                    help="compile condition of the app and widget targets (`#if NAME`), repeatable, e.g. "
+                         "--define APPSTORE --define NOLIVE; the packages are compiled without it, as in Xcode")
     ap.add_argument("--warnings", action="store_true", help="also print warnings")
     ap.add_argument("--notes", action="store_true", help="print the notes attached to each error")
     ap.add_argument("--jobs", "-j", type=int, default=os.cpu_count() or 4)
@@ -421,6 +437,7 @@ def main():
     ap.add_argument("--regen", action="store_true", help="force regeneration of the SDK-derived stubs")
     ap.add_argument("--verbose", "-v", action="store_true")
     args = ap.parse_args()
+    defines = define_flags(args.define)[1::2]
     src = os.path.realpath(args.src)
     if not os.path.isdir(os.path.join(src, "App", "Sources")):
         die("error: %s does not look like the KlimaBilanz repository (no App/Sources)" % src)
@@ -474,8 +491,9 @@ def main():
                 print("    %s:%d:%d: note: %s" % (n[1], n[2], n[3], n[4]))
     nerr = sum(1 for d in seen.values() if d[0] == "error")
     nwarn = sum(1 for d in seen.values() if d[0] == "warning")
-    sys.stderr.write("typecheck: %d error(s)%s in %.0fs\n" % (
-        nerr, (", %d warning(s)" % nwarn) if args.warnings else "", time.time() - t_start))
+    sys.stderr.write("typecheck: %d error(s)%s in %.0fs%s\n" % (
+        nerr, (", %d warning(s)" % nwarn) if args.warnings else "", time.time() - t_start,
+        (" [%s]" % " ".join(defines)) if defines else ""))
     sys.exit(1 if nerr else 0)
 
 

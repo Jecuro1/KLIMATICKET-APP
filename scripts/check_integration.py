@@ -9,11 +9,17 @@
    (AlarmKit, location, background location) finds it in project.yml
  - the signing secrets alone switch nothing on in ios.yml (docs/APP_STORE_PLAN.md, T0): every step that reads one or runs
    scripts/signed_build.sh waits for the repository variable SIGNED_SIDELOAD=true, and nothing there uploads to TestFlight
+ - the App Store variants (docs/APP_STORE_PLAN.md §1): project.yml hands KB_FLAVOR_CONDITIONS to the app and the widget extension and
+   leaves it empty for the sideload build; an `#if` names a condition that exists (a typo is never true, its code would stay in the
+   store build), and the packages do not ask for one (Xcode compiles them without)
  - the widget extension and the code it shares with the app never reach the network: no URLSession, URLRequest,
    HafasClient or LiveDataService in Widgets/ or Shared/ (docs/WIDGETS.md §1 – widgets only read the App Group cache;
    Shared/ is compiled into the extension too, so a network call there would run inside it). Comments and the text of string
    literals do not count (code inside a \\( ) interpolation does). A file that genuinely needs one of these names goes into NETWORK_ALLOW with a reason."""
 import os, re, sys, collections, glob, plistlib
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import appstore_flavor  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DECL = re.compile(r'^(?:@\w+(?:\([^)]*\))?\s+)*(?:(public|internal|fileprivate|private|open)\s+)?(?:final\s+)?(struct|class|enum|actor|protocol)\s+([A-Za-z_]\w*)', re.M)
@@ -231,6 +237,60 @@ def sideload_problems(root=ROOT, allowed_entitlements=None, allowed_modes=None):
     return problems
 
 
+# `#if` conditions of the app and the widget extension: ours, Xcode's DEBUG, and what the compiler evaluates itself (`canImport(…)`).
+KNOWN_CONDITIONS = set(appstore_flavor.CONDITIONS) | {"DEBUG", "true", "false"}
+IF_DIRECTIVE = re.compile(r'^\s*#(?:if|elseif)\b(.*)$')
+COMPILER_CONDITION = re.compile(r'\b(?:canImport|os|arch|targetEnvironment|swift|compiler|hasFeature|hasAttribute|_runtime|_endian|_ptrauth)\s*\([^)]*\)')
+FLAVOR_TARGETS = ("KlimaBilanz", "KlimaBilanzWidgets")
+
+
+def if_conditions(src):
+    """(line number, name) of every condition an `#if` or `#elseif` asks for by name."""
+    if "#if" not in src:
+        return
+    for number, line in enumerate(code_only(src).split("\n"), 1):
+        m = IF_DIRECTIVE.match(line)
+        if m:
+            for name in re.findall(r'[A-Za-z_]\w*', COMPILER_CONDITION.sub(" ", m.group(1))):
+                yield number, name
+
+
+def flavor_problems(root=ROOT):
+    """One message per way the App Store conditions would silently do nothing, or something to the sideload build."""
+    problems = []
+    for path in swift_files("App/Sources", "Shared", "Widgets/Sources", root=root):
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        for number, name in if_conditions(read_text(path)):
+            if name not in KNOWN_CONDITIONS:
+                problems.append(f"[flavor] {rel}:{number}: #if {name} – no such condition (known: {', '.join(sorted(KNOWN_CONDITIONS - {'true', 'false'}))}; scripts/appstore_flavor.py)")
+    for path in swift_files("Packages", root=root):
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        if "/.build/" in rel:
+            continue
+        for number, name in if_conditions(read_text(path)):
+            if name in appstore_flavor.CONDITIONS:
+                problems.append(f"[flavor] {rel}:{number}: #if {name} is never true here – the packages are compiled without KB_FLAVOR_CONDITIONS, decide it in the app target")
+    yml_path = os.path.join(root, "project.yml")
+    if not os.path.exists(yml_path):
+        return problems
+    section, target, default, wired = "", "", None, set()
+    for line in read_text(yml_path).split("\n"):
+        if re.match(r'\S', line) and not line.startswith("#"):
+            section, target = line.split(":")[0], ""
+        elif section == "targets" and re.match(r'  [\w-]+:\s*$', line):
+            target = line.strip()[:-1]
+        elif section == "settings" and re.match(r'\s*KB_FLAVOR_CONDITIONS:', line):
+            default = line.split(":", 1)[1].split("#")[0].strip().strip("'\"")
+        elif re.match(r'\s*SWIFT_ACTIVE_COMPILATION_CONDITIONS:', line) and "$(inherited)" in line and "$(KB_FLAVOR_CONDITIONS)" in line:
+            wired.add(target)
+    if default != "":
+        problems.append(f"[flavor] project.yml: KB_FLAVOR_CONDITIONS must be \"\" in the project settings ({'missing' if default is None else repr(default)}) – the sideload build has no conditions")
+    for name in FLAVOR_TARGETS:
+        if name not in wired:
+            problems.append(f"[flavor] project.yml: {name} needs SWIFT_ACTIVE_COMPILATION_CONDITIONS: \"$(inherited) $(KB_FLAVOR_CONDITIONS)\", or no `#if` of the store applies in it")
+    return problems
+
+
 # ios.yml builds the sideload flavor on every push. The App Store secrets live in the same repository, so a step there that reads
 # one (or runs the signed build) needs the owner's explicit switch, and none of them may sit in a workflow- or job-wide `env:`.
 SIGNING_USE = re.compile(r'\bsecrets\.(?:ASC_\w+|APPSTORE_\w+|APPLE_TEAM_ID)\b|\bsecrets\s*\[|\btoJSON\(\s*secrets\b|\bsigned_build\.sh\b')
@@ -303,6 +363,14 @@ def workflow_problems(root=ROOT):
                 problems.append(f"[signing] {rel}:{number}: step „{name}“ sets TESTFLIGHT to {m.group(1).strip()} – the sideload flavor never goes to TestFlight")
     if SIGNING_USE.search(outside):
         problems.append(f"[signing] {rel}: a signing secret outside of a step reaches every step – read it only in the gated step")
+    # The unsigned check of the store flavor runs on a commit tag; it promises to work without secrets.
+    check_path = os.path.join(root, ".github", "workflows", "store-check.yml")
+    if os.path.exists(check_path):
+        for number, line in enumerate(read_text(check_path).split("\n"), 1):
+            if re.search(r'\bsecrets\b', line.split("#")[0]):
+                problems.append(f"[signing] .github/workflows/store-check.yml:{number}: the unsigned store check uses no secrets")
+    if re.search(r'^\s*secrets:', outside, re.M):
+        problems.append(f"[signing] {rel}: a called workflow gets no secrets from here")
     return problems
 
 
@@ -328,6 +396,7 @@ def run_checks(root=ROOT, contract=None, allow=None):
     problems += network_problems(root, allow)
     problems += sideload_problems(root)
     problems += workflow_problems(root)
+    problems += flavor_problems(root)
     return problems
 
 

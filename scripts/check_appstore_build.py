@@ -1,0 +1,440 @@
+#!/usr/bin/env python3
+"""Looks at a finished App Store variant (KlimaBilanz.app) and says what does not belong in it (docs/APP_STORE_PLAN.md, T1).
+
+  check_appstore_build.py --app …/KlimaBilanz.app --conditions "APPSTORE NOLIVE NOACCOUNTS"
+      [--version 1.6.0 --build 734]            the numbers the build must carry
+      [--signed --app-group group.…]           macOS: what the app and the widget extension are signed with
+      [--build-log build/archive.log]          the xcodebuild output: did the conditions reach the compiler
+      [--allow-pending]                        leftovers of a compile-out that is still being built are warnings (PENDING below)
+
+What it checks, in the app and in every extension inside it:
+  · PrivacyInfo.xcprivacy at the root of the bundle
+  · Info.plist: what the conditions rule out (scripts/appstore_plist.py), iPhone only, one version for app and extension
+  · AppConfig.json: no address of a service the variant does not have
+  · leftover texts: a phrase per feature that the conditions compile out, searched in the data of the binaries and in the text files of
+    the bundle (App Intents titles and phrases). The code would be switched off, but still in the app: App Review Guideline 2.5.19
+The upload workflow runs it without --allow-pending. Nothing here prints entitlement values: they carry the Team ID, and the logs are public."""
+import argparse
+import json
+import os
+import plistlib
+import re
+import struct
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import appstore_flavor  # noqa: E402
+
+APP_BUNDLE_ID = "com.knitelarlberg.klimabilanz"
+MANIFEST = "PrivacyInfo.xcprivacy"
+
+# {condition: [(phrase, what it stands for)]}. A phrase counts only if a search can see it: Swift keeps a literal of up to 15 bytes inside
+# the machine code (`itms-beta://`, `ALTAppGroups`, `oebbIPH` are in no data section), so each phrase is part of a longer literal or
+# names a type (type names are always data) – scripts/test_check_appstore_build.py checks that against the source, and all of them were
+# found in the sideload build of 1.5.0.
+# Phrases for NOLIVE and NOACCOUNTS come from App/, Shared/ and Widgets/: the packages know no conditions, their texts stay linked.
+FORBIDDEN = {
+    "APPSTORE": [
+        ("altstore://", "AltStore-Links"),
+        ("sidestore://", "SideStore-Links"),
+        ("itms-services", "Direkt installieren"),
+        ("AltStore", "Texte über AltStore"),
+        ("SideStore", "Texte über SideStore"),
+        ("altstore-source.json", "AltStore-Quelle"),
+        (".ipa-Datei", "Manuell aktualisieren"),
+        ("KLIMATICKET-APP/blob/main/docs/", "Links zu den Anleitungen auf GitHub"),
+        ("Cloud-Sync einrichten", "Einrichtung des eigenen Backends"),
+        ("GitHub-Secrets", "Einrichtung des eigenen Backends"),
+        ("com.apple.developer.team-identifier", "Lesen des Sideload-Profils (AppGroup.swift)"),
+    ],
+    "NOLIVE": [
+        ("nicht offiziell für andere Apps freigegeben", "Zustimmung zu Live-Daten"),
+        ("Live-Daten aktivieren?", "Zustimmung zu Live-Daten"),
+        ("Fahrplan, Echtzeit & Ticketpreise live abfragen", "Einstellungen › Live-Daten"),
+        ("Züge brauchen Live-Daten", "Zug-Radar"),
+        ("Nächste Abfahrten", "Abfahrten"),
+        ("Weiteren Wecker stellen", "Aussteige-Wecker"),
+        ("PlanConnectionIntent", "Kurzbefehl „Nächste Verbindung“"),
+        ("Die nächsten Verbindungen einer Lieblingsfahrt mit Gleis und Verspätung", "Widget „Nächste Verbindung“"),
+        ("Öffnet KlimaBilanz beim Zug-Radar", "Kontrollzentrum „Zug-Radar“"),
+        # iOS ends an app that registers a task id missing in Info.plist, and NOLIVE takes it out there.
+        ("com.knitelarlberg.klimabilanz.follow-refresh", "Hintergrundlauf von „Live verfolgen“"),
+    ],
+    "NOACCOUNTS": [
+        ("Mit Google anmelden", "Anmeldung"),
+        ("Mit Microsoft anmelden", "Anmeldung"),
+        ("Mit Apple anmelden", "Anmeldung"),
+    ],
+}
+
+# Conditions whose compile-outs are still being built, and the track of docs/APP_STORE_PLAN.md that finishes them. The track deletes its
+# line in the commit that takes the last phrase out; from then on a leftover fails every check. Empty = the variant is complete.
+PENDING = {"APPSTORE": "T2", "NOLIVE": "T3", "NOACCOUNTS": "T4"}
+
+# NOLIVE: words that would promise a live feature in a permission text.
+LIVE_WORDS = re.compile(r"ÖBB|Wecker|Radar|Abfahrt|Live-|Echtzeit|verfolg", re.I)
+
+# Sections without any text of ours: machine code, call stubs, unwind tables.
+CODE_SECTIONS = {"__text", "__stubs", "__objc_stubs", "__stub_helper", "__unwind_info", "__eh_frame"}
+ZEROFILL_TYPES = {0x1, 0xC, 0x12}
+TEXT_FILES = (".json", ".plist", ".yaml", ".yml", ".strings", ".stringsdict", ".actionsdata", ".txt", ".html", ".xcprivacy")
+
+
+# ---------------------------------------------------------------- Mach-O
+
+def macho_sections(data, base=0):
+    """[(segment, section, bytes)] of a Mach-O file, thin or universal: what gets loaded, without the symbol table (__LINKEDIT), which an
+    archive strips. Empty when `data` is something else."""
+    if len(data) < base + 32:
+        return []
+    fat, = struct.unpack_from(">I", data, base)
+    if fat in (0xCAFEBABE, 0xCAFEBABF) and base == 0:
+        count, = struct.unpack_from(">I", data, 4)
+        entry, layout = (20, ">IIIII") if fat == 0xCAFEBABE else (32, ">IIQQII")
+        found = []
+        for i in range(count):
+            found += macho_sections(data, struct.unpack_from(layout, data, 8 + i * entry)[2])
+        return found
+    if struct.unpack_from("<I", data, base)[0] != 0xFEEDFACF:
+        return []
+    found = []
+    commands, = struct.unpack_from("<I", data, base + 16)
+    offset = base + 32
+    for _ in range(commands):
+        command, size = struct.unpack_from("<II", data, offset)
+        if command == 0x19:   # LC_SEGMENT_64
+            sections, = struct.unpack_from("<I", data, offset + 64)
+            for i in range(sections):
+                at = offset + 72 + i * 80
+                name, segment = (data[at + k:at + k + 16].rstrip(b"\0").decode("ascii", "replace") for k in (0, 16))
+                length, start = struct.unpack_from("<QI", data, at + 40)
+                flags, = struct.unpack_from("<I", data, at + 64)
+                if (flags & 0xFF) not in ZEROFILL_TYPES and length:
+                    found.append((segment, name, data[base + start:base + start + length]))
+        offset += size
+    return found
+
+
+def searchable(data):
+    """The parts of a binary where a text of ours can be; the whole file when it is not Mach-O."""
+    sections = macho_sections(data)
+    return [body for _, name, body in sections if name not in CODE_SECTIONS] if sections else [data]
+
+
+def occurrences(phrase, parts, separator=b"\0"):
+    """(count, the first literal around it) of a phrase in the given byte strings."""
+    needle, count, sample = phrase.encode("utf-8"), 0, ""
+    for part in parts:
+        at = part.find(needle)
+        while at >= 0:
+            if not count:
+                start = max(part.rfind(separator, 0, at) + 1, at - 60)
+                end = part.find(separator, at)
+                sample = part[start:min(end if end >= 0 else len(part), at + len(needle) + 60)].decode("utf-8", "replace")
+            count += 1
+            at = part.find(needle, at + 1)
+    return count, " ".join(sample.replace("\ufffd", "").split())
+
+
+# ---------------------------------------------------------------- bundle
+
+class Bundle:
+    """The app or an extension inside it."""
+
+    def __init__(self, path, name):
+        self.path, self.name = path, name
+        with open(os.path.join(path, "Info.plist"), "rb") as f:
+            self.info = plistlib.load(f)
+
+    def file(self, *parts):
+        return os.path.join(self.path, *parts)
+
+    @property
+    def executable(self):
+        return self.file(self.info.get("CFBundleExecutable", ""))
+
+
+def bundles(app):
+    """The app first, then its extensions."""
+    found = [Bundle(app, os.path.basename(app))]
+    plugins = os.path.join(app, "PlugIns")
+    for name in sorted(os.listdir(plugins)) if os.path.isdir(plugins) else []:
+        if name.endswith(".appex"):
+            found.append(Bundle(os.path.join(plugins, name), name))
+    return found
+
+
+def manifest_problems(bundle):
+    """Apple reads PrivacyInfo.xcprivacy at the root of each bundle with an executable; without it the upload is refused (ITMS-91053)."""
+    path = bundle.file(MANIFEST)
+    if not os.path.exists(path):
+        return [f"{bundle.name}: {MANIFEST} fehlt"]
+    try:
+        with open(path, "rb") as f:
+            plistlib.load(f)
+    except Exception as error:
+        return [f"{bundle.name}: {MANIFEST} ist keine Property List ({error})"]
+    return []
+
+
+def texts(value, key=""):
+    """Every string in a property list as (key, text)."""
+    if isinstance(value, dict):
+        for name, item in value.items():
+            yield from texts(item, f"{key}.{name}" if key else name)
+    elif isinstance(value, list):
+        for item in value:
+            yield from texts(item, key)
+    elif isinstance(value, str):
+        yield key, value
+
+
+def info_problems(found, conditions, version=None, build=None):
+    """Info.plist of the app and its extensions against the conditions."""
+    app, problems = found[0], []
+    info = app.info
+
+    def forbid(key, why):
+        if key in info:
+            problems.append(f"{app.name}: {key} steht noch in Info.plist ({why}) – scripts/appstore_plist.py nach xcodegen ausführen")
+
+    forbid("LSApplicationQueriesSchemes", "nur für AltStore, SideStore und Installationslinks")
+    if "NOLIVE" in conditions:
+        forbid("BGTaskSchedulerPermittedIdentifiers", "nur für „Live verfolgen“")
+        forbid("NSAlarmKitUsageDescription", "nur für den Aussteige-Wecker")
+        if "fetch" in info.get("UIBackgroundModes", []):
+            problems.append(f"{app.name}: UIBackgroundModes enthält noch fetch – scripts/appstore_plist.py nach xcodegen ausführen")
+        for key, text in texts(info):
+            if "UsageDescription" in key and LIVE_WORDS.search(text):
+                problems.append(f"{app.name}: {key} verspricht eine Live-Funktion („{LIVE_WORDS.search(text).group(0)}“)")
+    if "NOACCOUNTS" in conditions and info.get("KBNativeAppleSignIn") not in ("NO", False, None):
+        problems.append(f"{app.name}: KBNativeAppleSignIn ist {info['KBNativeAppleSignIn']!r}, ohne Konten muss es NO sein (KB_NATIVE_APPLE_SIGNIN=NO)")
+    if info.get("CFBundleIdentifier") != APP_BUNDLE_ID:
+        problems.append(f"{app.name}: Bundle-ID {info.get('CFBundleIdentifier')} statt {APP_BUNDLE_ID}")
+    for bundle in found:
+        family = bundle.info.get("UIDeviceFamily")
+        if family != [1]:
+            problems.append(f"{bundle.name}: UIDeviceFamily ist {family}, die Store-Variante ist nur für das iPhone – xcodebuild braucht "
+                            "TARGETED_DEVICE_FAMILY=1 (scripts/appstore_flavor.py --build-settings)")
+        for key, text in texts(bundle.info):
+            if "$(" in text:
+                problems.append(f"{bundle.name}: {key} ist nicht aufgelöst ({text})")
+        for key, wanted, option in (("CFBundleShortVersionString", version, "Version"), ("CFBundleVersion", build, "Build")):
+            actual, expected = bundle.info.get(key), wanted or info.get(key)
+            if actual != expected:
+                problems.append(f"{bundle.name}: {option} {actual} statt {expected}")
+        if bundle is not app and not str(bundle.info.get("CFBundleIdentifier", "")).startswith(APP_BUNDLE_ID + "."):
+            problems.append(f"{bundle.name}: Bundle-ID {bundle.info.get('CFBundleIdentifier')} gehört nicht zu {APP_BUNDLE_ID}")
+    if len(found) < 2:
+        problems.append(f"{app.name}: die Widget-Erweiterung fehlt in PlugIns/")
+    return problems
+
+
+def config_problems(app, conditions):
+    """AppConfig.json (scripts/write_app_config.py): an address of a service the variant does not have would be a dormant feature."""
+    path = app.file("AppConfig.json")
+    if not os.path.exists(path):
+        return [f"{app.name}: AppConfig.json fehlt"]
+    with open(path, encoding="utf-8") as f:
+        config = json.load(f)
+    empty = [("updateManifestURL", "UPDATE_MANIFEST_URL", "Updates kommen aus dem App Store")]
+    if "NOLIVE" in conditions:
+        empty.append(("liveConfigURL", "LIVE_CONFIG_URL", "keine Live-Daten"))
+    if "NOACCOUNTS" in conditions:
+        empty.append(("apiBaseURL", "API_BASE_URL", "keine Konten"))
+    return [f"{app.name}: AppConfig.json nennt {key} ({why}) – {variable} muss leer sein" for key, variable, why in empty if config.get(key)]
+
+
+def readable(path):
+    """A text file as UTF-8; JSON without its \\u and \\/ escapes, so a phrase is found the way it is written in the source."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if path.endswith((".json", ".actionsdata")):
+        try:
+            return json.dumps(json.loads(data), ensure_ascii=False).encode("utf-8")
+        except ValueError:
+            pass
+    elif path.endswith((".plist", ".strings", ".xcprivacy")):
+        try:
+            return "\n".join(f"{key}: {text}" for key, text in texts(plistlib.loads(data))).encode("utf-8")
+        except Exception:
+            pass
+    return data
+
+
+def sources(bundle):
+    """(name, parts, separator) of everything in a bundle that is searched: its binary, its frameworks, its text files. Extensions are
+    bundles of their own."""
+    if os.path.isfile(bundle.executable):
+        with open(bundle.executable, "rb") as f:
+            yield bundle.name, searchable(f.read()), b"\0"
+    for base, folders, files in os.walk(bundle.path):
+        folders[:] = sorted(folder for folder in folders if folder != "PlugIns")
+        for name in sorted(files):
+            path = os.path.join(base, name)
+            label = f"{bundle.name}/{os.path.relpath(path, bundle.path)}"
+            if name.endswith(TEXT_FILES):
+                yield label, [readable(path)], b'"' if name.endswith((".json", ".actionsdata")) else b"\n"
+            elif name.endswith(".dylib") or os.path.splitext(os.path.basename(base))[1] == ".framework" and "." not in name:
+                with open(path, "rb") as f:
+                    yield label, searchable(f.read()), b"\0"
+
+
+def leftovers(found, conditions):
+    """[(condition, phrase, what it stands for, where, count, sample)] of phrases the conditions rule out."""
+    result = []
+    for bundle in found:
+        for label, parts, separator in sources(bundle):
+            for condition in conditions:
+                for phrase, meaning in FORBIDDEN[condition]:
+                    count, sample = occurrences(phrase, parts, separator)
+                    if count:
+                        result.append((condition, phrase, meaning, label, count, sample))
+    return result
+
+
+# ---------------------------------------------------------------- compile conditions
+
+def compiled_conditions(log):
+    """{Swift module: the store conditions it was compiled with} from the compiler calls in an xcodebuild log."""
+    found = {}
+    for line in log.split("\n"):
+        module = re.search(r"\s-module-name (\w+)", line)
+        if module and "swift" in line:
+            names = set(re.findall(r"\s-D ?(\w+)", line)) & set(appstore_flavor.CONDITIONS)
+            found.setdefault(module.group(1), set()).update(names)
+    return found
+
+
+def condition_problems(log, conditions):
+    """The app and the widget extension are compiled with exactly the conditions of the variant, the packages with none (project.yml)."""
+    problems, modules = [], compiled_conditions(log)
+    for module in ("KlimaBilanz", "KlimaBilanzWidgets"):
+        if module not in modules:
+            problems.append(f"{module}: kein Compiler-Aufruf im Build-Log – Bedingungen nicht geprüft")
+        elif modules[module] != set(conditions):
+            problems.append(f"{module}: mit {' '.join(sorted(modules[module])) or 'keiner Bedingung'} übersetzt statt {' '.join(conditions)} "
+                            "– KB_FLAVOR_CONDITIONS an xcodebuild übergeben (scripts/appstore_flavor.py --build-settings)")
+    for module in sorted(set(modules) - {"KlimaBilanz", "KlimaBilanzWidgets"}):
+        if modules[module]:
+            problems.append(f"{module}: Paket mit {' '.join(sorted(modules[module]))} übersetzt – die Linux-Prüfung übersetzt Pakete ohne Bedingungen")
+    return problems
+
+
+# ---------------------------------------------------------------- signature (macOS)
+
+def codesign_entitlements(path):
+    """The entitlements a bundle is signed with. The output stays here: it names the team."""
+    process = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", path], capture_output=True)
+    if process.returncode or not process.stdout.strip():
+        return None
+    return plistlib.loads(process.stdout)
+
+
+def signature_problems(found, conditions, app_group, read=codesign_entitlements):
+    """The App Group on the app and on the extension, a distribution signature, and nothing the variant does not use."""
+    problems = []
+    for bundle in found:
+        entitlements = read(bundle.path)
+        if entitlements is None:
+            problems.append(f"{bundle.name}: keine lesbare Signatur")
+            continue
+        if app_group and app_group not in entitlements.get("com.apple.security.application-groups", []):
+            problems.append(f"{bundle.name}: ohne die App-Gruppe {app_group} signiert – Widgets und App sähen verschiedene Daten "
+                            "(Entwicklerportal: Gruppe beiden App-IDs zuweisen)")
+        if entitlements.get("get-task-allow"):
+            problems.append(f"{bundle.name}: get-task-allow ist an – das ist eine Entwicklungs-, keine App-Store-Signatur")
+        if "NOACCOUNTS" in conditions and "com.apple.developer.applesignin" in entitlements:
+            problems.append(f"{bundle.name}: mit „Sign in with Apple“ signiert, obwohl es keine Konten gibt – "
+                            "scripts/appstore_plist.py --entitlements nach xcodegen ausführen")
+    return problems
+
+
+# ---------------------------------------------------------------- report
+
+def check(app, conditions, version=None, build=None, signed=False, app_group=None, allow_pending=False, build_log=None,
+          read_entitlements=codesign_entitlements):
+    """(errors, warnings, what was fine) as printable lines."""
+    errors, warnings, fine = [], [], []
+    found = bundles(app)
+    for bundle in found:
+        problems = manifest_problems(bundle)
+        errors += problems
+        if not problems:
+            fine.append(f"{bundle.name}/{MANIFEST} ist da")
+    problems = info_problems(found, conditions, version, build) + config_problems(found[0], conditions)
+    errors += problems
+    if not problems:
+        info = found[0].info
+        fine.append(f"Info.plist und AppConfig.json passen zur Variante ({info.get('CFBundleShortVersionString')}, Build {info.get('CFBundleVersion')})")
+    if build_log is not None:
+        problems = condition_problems(build_log, conditions)
+        errors += problems
+        if not problems:
+            fine.append(f"App und Erweiterung sind mit {' '.join(conditions)} übersetzt, die Pakete ohne")
+    if signed:
+        problems = signature_problems(found, conditions, app_group, read_entitlements)
+        errors += problems
+        if not problems:
+            fine.append("App und Erweiterung sind für den App Store signiert, die App-Gruppe ist dabei")
+    clean = set(conditions)
+    for condition, phrase, meaning, label, count, sample in leftovers(found, conditions):
+        clean.discard(condition)
+        line = f"{condition}: „{phrase}“ {count}× in {label} ({meaning}) – {sample}"
+        if allow_pending and condition in PENDING:
+            warnings.append(f"{line} [offen: {PENDING[condition]}]")
+        else:
+            errors.append(line)
+    for condition in conditions:
+        if condition in clean:
+            fine.append(f"{condition}: keiner von {len(FORBIDDEN[condition])} Texten ist noch in der App"
+                        + (f" – Zeile in PENDING löschen ({PENDING[condition]})" if condition in PENDING else ""))
+    return errors, warnings, fine
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--app", required=True)
+    parser.add_argument("--conditions", required=True)
+    parser.add_argument("--version")
+    parser.add_argument("--build")
+    parser.add_argument("--signed", action="store_true")
+    parser.add_argument("--app-group")
+    parser.add_argument("--build-log")
+    parser.add_argument("--allow-pending", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        conditions = appstore_flavor.store_conditions(args.conditions)
+    except ValueError as error:
+        print(f"::error title=App-Store-Variante::{error}")
+        return 1
+    app = os.path.normpath(args.app)
+    if not os.path.isfile(os.path.join(app, "Info.plist")):
+        print(f"::error title=App-Store-Variante::{app} ist keine gebaute App")
+        return 1
+    log = None
+    if args.build_log:
+        with open(args.build_log, encoding="utf-8", errors="replace") as f:
+            log = f.read()
+    errors, warnings, fine = check(app, conditions, args.version, args.build, args.signed, args.app_group, args.allow_pending, log)
+    print(f"App-Store-Variante {' '.join(conditions)}")
+    for line in fine:
+        print(f"  ✓ {line}")
+    for line in warnings:
+        print(f"::warning title=App-Store-Variante::{line}")
+    for line in errors:
+        print(f"::error title=App-Store-Variante::{line}")
+    print(f"--- {len(errors)} Fehler, {len(warnings)} offen")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write(f"### App-Store-Variante `{' '.join(conditions)}`\n\n")
+            for mark, lines in (("✅", fine), ("⏳", warnings), ("❌", errors)):
+                f.writelines(f"- {mark} {line}\n" for line in lines)
+            f.write("\n")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

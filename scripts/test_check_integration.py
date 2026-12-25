@@ -139,7 +139,11 @@ enum Notes {
 
     # --- sideload compatibility ----------------------------------------------------------------------------
 
-    YML = """targets:
+    YML = """settings:
+  base:
+    # MARK: appstore
+    KB_FLAVOR_CONDITIONS: ""
+targets:
   KlimaBilanz:
     info:
       properties:
@@ -153,6 +157,13 @@ enum Notes {
           - location
         BGTaskSchedulerPermittedIdentifiers:
           - com.example.refresh
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(KB_FLAVOR_CONDITIONS)"
+  KlimaBilanzWidgets:
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(KB_FLAVOR_CONDITIONS)"
 """
 
     @staticmethod
@@ -242,6 +253,65 @@ enum Notes {
     def test_the_repository_is_sideload_compatible(self):
         self.assertEqual(check.sideload_problems(ROOT), [])
 
+    # --- the App Store variants ----------------------------------------------------------------------------
+
+    def test_known_conditions_pass(self):
+        self.sideload_tree()
+        self.write("App/Sources/Flags.swift", """#if APPSTORE && !DEBUG
+let a = 1
+#elseif !(NOLIVE || NOACCOUNTS) && canImport(UIKit) && !targetEnvironment(simulator) && compiler(>=6.0) && os(iOS)
+let a = 2
+#else
+let a = 3
+#endif
+""")
+        self.assertEqual(self.problems(), [])
+
+    def test_an_unknown_condition_is_a_typo(self):
+        # `#if NOLIFE` is never true: the code would quietly stay in the store build.
+        for relative in ("App/Sources/Flags.swift", "Shared/Flags.swift", "Widgets/Sources/Flags.swift"):
+            for line, name in (("#if NOLIFE", "NOLIFE"), ("#if APPSTORE || APP_STORE", "APP_STORE"), ("  #elseif !NoLive", "NoLive")):
+                with self.subTest(file=relative, line=line):
+                    self.write(relative, f"let x = 1\n#if DEBUG\n#endif\n{line}\n#endif\n")
+                    found = self.problems()
+                    self.assertEqual(len(found), 1, found)
+                    self.assertIn(f"[flavor] {relative}:4: #if {name} –", found[0])
+            self.write(relative, "let x = 1\n")
+
+    def test_conditions_in_comments_and_strings_do_not_count(self):
+        self.write("App/Sources/Flags.swift", '// #if NOLIFE\n/*\n#if NOLIFE\n*/\nlet s = """\n#if NOLIFE\n"""\n')
+        self.assertEqual(self.problems(), [])
+
+    def test_a_package_cannot_ask_for_a_variant(self):
+        self.write("Packages/KlimaCore/Sources/KlimaCore/Live.swift", "#if canImport(FoundationNetworking)\n#endif\n#if !NOLIVE\n#endif\n")
+        found = self.problems()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("[flavor] Packages/KlimaCore/Sources/KlimaCore/Live.swift:3: #if NOLIVE is never true here", found[0])
+        self.write("Packages/KlimaCore/Sources/KlimaCore/Live.swift", "#if SOME_PACKAGE_FLAG\n#endif\n")
+        self.assertEqual(self.problems(), [])
+
+    def test_the_sideload_build_has_no_conditions(self):
+        for value in ('"APPSTORE"', "APPSTORE NOLIVE", '"NOLIVE"  # for a test'):
+            with self.subTest(value=value):
+                self.sideload_tree(yml=self.YML.replace('KB_FLAVOR_CONDITIONS: ""', f"KB_FLAVOR_CONDITIONS: {value}"))
+                found = self.problems()
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("the sideload build has no conditions", found[0])
+        self.sideload_tree(yml=self.YML.replace('    KB_FLAVOR_CONDITIONS: ""\n', ""))
+        self.assertIn("(missing)", self.problems()[0])
+
+    def test_both_targets_get_the_conditions(self):
+        line = '        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(KB_FLAVOR_CONDITIONS)"\n'
+        head, first, second = self.YML.split(line)[0], *self.YML.split(line)[1:]
+        for name, yml in (("KlimaBilanz", head + first + line + second), ("KlimaBilanzWidgets", head + line + first + second),
+                          # Without $(inherited) a Debug build would lose DEBUG.
+                          ("KlimaBilanzWidgets", head + line + first + line.replace("$(inherited) ", "") + second)):
+            with self.subTest(name=name):
+                self.sideload_tree(yml=yml)
+                found = self.problems()
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(f"[flavor] project.yml: {name} needs SWIFT_ACTIVE_COMPILATION_CONDITIONS", found[0])
+
     # --- the signing secrets switch nothing on in ios.yml ---------------------------------------------------
 
     IOS_YML = """name: iOS
@@ -321,6 +391,18 @@ jobs:
                 self.assertEqual(len(found), 1, found)
                 self.assertIn("never goes to TestFlight", found[0])
         self.assertEqual(self.workflow("TESTFLIGHT: 'false'", "TESTFLIGHT: false  # off"), [])
+
+    def test_the_unsigned_store_check_gets_no_secrets(self):
+        self.write(".github/workflows/store-check.yml", "jobs:\n  check:\n    steps:\n      - run: echo ok  # without secrets\n")
+        self.assertEqual(self.workflow(), [])
+        self.write(".github/workflows/store-check.yml", "jobs:\n  check:\n    env:\n      K: ${{ secrets.APPLE_TEAM_ID }}\n")
+        found = self.workflow()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("store-check.yml:4", found[0])
+        self.write(".github/workflows/store-check.yml", "jobs: {}\n")
+        found = self.workflow("jobs:\n", "jobs:\n  store:\n    uses: ./.github/workflows/store-check.yml\n    secrets: inherit\n")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("a called workflow gets no secrets", found[0])
 
     def test_the_shipped_workflow_has_a_gated_signed_step(self):
         # The gate must be checked against something: the step still exists, and it is the only one that reads the secrets.

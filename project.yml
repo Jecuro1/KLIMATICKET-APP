@@ -20,6 +20,13 @@ settings:
     LOCALIZATION_PREFERS_STRING_CATALOGS: "YES"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
+    # MARK: appstore – the App Store variants (docs/APP_STORE_PLAN.md §1, scripts/appstore_flavor.py). Empty here, and so in every
+    # sideload build: the store workflow passes the values to xcodebuild. KB_FLAVOR_CONDITIONS = compile conditions of the app and the
+    # widget extension ("APPSTORE NOLIVE NOACCOUNTS"; the packages never see them), KB_APP_PROFILE / KB_WIDGET_PROFILE = names of the
+    # App Store profiles for manual signing.
+    KB_FLAVOR_CONDITIONS: ""
+    KB_APP_PROFILE: ""
+    KB_WIDGET_PROFILE: ""
 
 packages:
   KlimaCore:
@@ -111,6 +118,9 @@ targets:
         INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleDefault
         # YES only for signed builds with the Sign in with Apple capability (TestFlight/App Store).
         KB_NATIVE_APPLE_SIGNIN: "NO"
+        # MARK: appstore
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(KB_FLAVOR_CONDITIONS)"
+        PROVISIONING_PROFILE_SPECIFIER: "$(KB_APP_PROFILE)"
     dependencies:
       - package: KlimaCore
       - package: KlimaCloud
@@ -144,6 +154,9 @@ targets:
         PRODUCT_NAME: KlimaBilanzWidgets
         SKIP_INSTALL: "YES"
         APPLICATION_EXTENSION_API_ONLY: "YES"
+        # MARK: appstore
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(KB_FLAVOR_CONDITIONS)"
+        PROVISIONING_PROFILE_SPECIFIER: "$(KB_WIDGET_PROFILE)"
     dependencies:
       - package: KlimaCore
 

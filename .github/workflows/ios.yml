@@ -9,6 +9,8 @@ name: iOS
 #     screenshots; a manual run captures them when the "screenshots" input is set).
 # Screenshots are uploaded as the run artifact "screenshots-<build>" (README.md inside names version and commit);
 # there is no screenshots branch any more.
+# "[store-build]" / "[store-build:intern]" in the commit message additionally builds and checks the App Store flavor, unsigned
+# (store-check.yml).
 # The signing secrets alone change nothing here. Only with the repository variable SIGNED_SIDELOAD=true do release runs
 # also publish a signed ad-hoc build for "Direkt installieren" (itms-services, docs/DIREKT_INSTALLIEREN.md). This
 # workflow never uploads to TestFlight or App Store Connect: it builds the sideload flavor, which must not go there
@@ -469,6 +471,24 @@ jobs:
             dist/AppIcon.png
             dist/ota/*
           body_path: dist/RELEASE_NOTES.md
+
+  store-check:
+    # The App Store flavor next to the sideload build, unsigned and without secrets (docs/APP_STORE_PLAN.md, T1): only for
+    # "[store-build]" (variant store), "[store-build:intern]" (variant intern) or both tags in the commit message.
+    name: App-Store-Variante
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[store-build')
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: >-
+          ${{ fromJSON(contains(github.event.head_commit.message, '[store-build:intern]')
+          && (contains(github.event.head_commit.message, '[store-build]') && '["store","intern"]' || '["intern"]')
+          || '["store"]') }}
+    uses: ./.github/workflows/store-check.yml
+    with:
+      variant: ${{ matrix.variant }}
 
   perf:
     # XCUITest performance tests (target KlimaBilanzPerfTests, scheme KlimaBilanzPerf, Release build) on the

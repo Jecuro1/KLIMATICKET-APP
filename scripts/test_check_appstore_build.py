@@ -1,0 +1,319 @@
+"""Unit tests for scripts/check_appstore_build.py with small made-up apps (CI: python3 -m unittest discover -s scripts -p 'test_*.py')."""
+import contextlib
+import copy
+import glob
+import io
+import json
+import os
+import plistlib
+import re
+import struct
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.dont_write_bytecode = True
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import check_appstore_build as check  # noqa: E402
+
+STORE = "APPSTORE NOLIVE NOACCOUNTS"
+GROUP = "group.com.knitelarlberg.klimabilanz"
+APP_INFO = {
+    "CFBundleIdentifier": "com.knitelarlberg.klimabilanz", "CFBundleExecutable": "KlimaBilanz", "CFBundleShortVersionString": "1.6.0",
+    "CFBundleVersion": "734", "UIDeviceFamily": [1], "UIBackgroundModes": ["location"], "KBNativeAppleSignIn": "NO",
+    "NSLocationWhenInUseUsageDescription": "Nächstgelegene Haltestelle, nur auf dem iPhone",
+}
+WIDGET_INFO = {
+    "CFBundleIdentifier": "com.knitelarlberg.klimabilanz.widgets", "CFBundleExecutable": "KlimaBilanzWidgets",
+    "CFBundleShortVersionString": "1.6.0", "CFBundleVersion": "734", "UIDeviceFamily": [1],
+}
+CONFIG = {"apiBaseURL": "", "updateManifestURL": "", "tariffsURL": "https://example.org/tariffs.json", "liveConfigURL": ""}
+
+
+def macho(sections, symbols=b"", fat=False):
+    """A minimal arm64 Mach-O file: [(segment, section, bytes)] and a __LINKEDIT segment with `symbols`."""
+    count = len(sections)
+    commands = 72 * (count + 1) + 80 * count
+    header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, count + 1, commands, 0, 0)
+    offset, table, body = 32 + commands, b"", b""
+    for segment, name, data in sections:
+        flags = 0x1 if name == "__bss" else 0
+        start = 0 if flags else offset + len(body)
+        table += struct.pack("<II16sQQQQiiII", 0x19, 152, segment.encode(), 0, len(data), start, len(data), 5, 5, 1, 0)
+        table += struct.pack("<16s16sQQIIIIIIII", name.encode(), segment.encode(), 0, len(data), start, 0, 0, 0, flags, 0, 0, 0)
+        body += b"" if flags else data
+    table += struct.pack("<II16sQQQQiiII", 0x19, 72, b"__LINKEDIT", 0, len(symbols), offset + len(body), len(symbols), 1, 1, 0, 0)
+    thin = header + table + body + symbols
+    if not fat:
+        return thin
+    return struct.pack(">II", 0xCAFEBABE, 1) + struct.pack(">IIIII", 0x0100000C, 0, 4096, len(thin), 12) + b"\0" * (4096 - 28) + thin
+
+
+class AppStoreBuildTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.app = os.path.join(self.tmp.name, "KlimaBilanz.app")
+        self.widget = os.path.join(self.app, "PlugIns", "KlimaBilanzWidgets.appex")
+        os.makedirs(self.widget)
+        for folder, info in ((self.app, APP_INFO), (self.widget, WIDGET_INFO)):
+            self.plist(folder, "Info.plist", info)
+            self.plist(folder, "PrivacyInfo.xcprivacy", {"NSPrivacyTracking": False})
+            self.write(folder, info["CFBundleExecutable"], macho([("__TEXT", "__cstring", b"Fahrt erfassen\0")]))
+        self.write(self.app, "AppConfig.json", json.dumps(CONFIG).encode())
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    @staticmethod
+    def write(folder, name, data):
+        path = os.path.join(folder, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
+
+    def plist(self, folder, name, content):
+        self.write(folder, name, plistlib.dumps(content))
+
+    def check(self, conditions=STORE, **options):
+        return check.check(self.app, tuple(conditions.split()), **options)
+
+    def errors(self, conditions=STORE, **options):
+        return self.check(conditions, **options)[0]
+
+    # --- a build that is fine ------------------------------------------------------------------------------
+
+    def test_a_clean_store_build_passes(self):
+        errors, warnings, fine = self.check(version="1.6.0", build="734")
+        self.assertEqual((errors, warnings), ([], []))
+        self.assertIn("KlimaBilanz.app/PrivacyInfo.xcprivacy ist da", fine)
+        self.assertIn("KlimaBilanzWidgets.appex/PrivacyInfo.xcprivacy ist da", fine)
+
+    # --- privacy manifests ---------------------------------------------------------------------------------
+
+    def test_each_bundle_needs_its_privacy_manifest(self):
+        for folder, name in ((self.app, "KlimaBilanz.app"), (self.widget, "KlimaBilanzWidgets.appex")):
+            with self.subTest(name=name):
+                path = os.path.join(folder, "PrivacyInfo.xcprivacy")
+                with open(path, "rb") as f:
+                    before = f.read()
+                os.remove(path)
+                self.assertEqual(self.errors(), [f"{name}: PrivacyInfo.xcprivacy fehlt"])
+                self.write(folder, "PrivacyInfo.xcprivacy", b"<plist><dict>")
+                self.assertIn("ist keine Property List", self.errors()[0])
+                self.write(folder, "PrivacyInfo.xcprivacy", before)
+
+    # --- Info.plist ----------------------------------------------------------------------------------------
+
+    def info(self, **changes):
+        info = dict(copy.deepcopy(APP_INFO), **changes)
+        self.plist(self.app, "Info.plist", {key: value for key, value in info.items() if value is not None})
+
+    def test_keys_the_conditions_rule_out(self):
+        cases = [("LSApplicationQueriesSchemes", ["altstore"], "APPSTORE"),
+                 ("BGTaskSchedulerPermittedIdentifiers", ["com.example.refresh"], "NOLIVE"),
+                 ("NSAlarmKitUsageDescription", "Klingelt", "NOLIVE"),
+                 ("UIBackgroundModes", ["fetch", "location"], "NOLIVE"),
+                 ("KBNativeAppleSignIn", "YES", "NOACCOUNTS")]
+        for key, value, condition in cases:
+            with self.subTest(key=key):
+                self.info(**{key: value})
+                found = self.errors()
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(key, found[0])
+                if condition != "APPSTORE":   # allowed where the feature exists
+                    self.assertEqual(self.errors(" ".join(name for name in STORE.split() if name != condition)), [])
+
+    def test_a_permission_text_must_not_promise_a_live_feature(self):
+        for text in ("sendet den Standort an die ÖBB", "Der Aussteige-Wecker", "im Zug-Radar", "zeigt Abfahrten", "Für Live-Verbindungen"):
+            with self.subTest(text=text):
+                self.info(NSLocationWhenInUseUsageDescription=text)
+                self.assertEqual(len(self.errors()), 1)
+                self.assertEqual(self.errors("APPSTORE NOACCOUNTS"), [])
+        self.info(NSLocationTemporaryUsageDescriptionDictionary={"TripRecording": "Für das Zug-Radar"})
+        self.assertIn("NSLocationTemporaryUsageDescriptionDictionary.TripRecording", self.errors()[0])
+
+    def test_the_store_variant_is_for_the_iphone(self):
+        self.info(UIDeviceFamily=[1, 2])
+        self.assertEqual(len(self.errors()), 1)
+        self.assertIn("TARGETED_DEVICE_FAMILY=1", self.errors()[0])
+        self.info()
+        self.plist(self.widget, "Info.plist", dict(WIDGET_INFO, UIDeviceFamily=[1, 2]))
+        self.assertIn("KlimaBilanzWidgets.appex: UIDeviceFamily", self.errors()[0])
+
+    def test_one_version_for_app_and_widgets(self):
+        self.plist(self.widget, "Info.plist", dict(WIDGET_INFO, CFBundleVersion="733"))
+        self.assertEqual(self.errors(), ["KlimaBilanzWidgets.appex: Build 733 statt 734"])
+        self.plist(self.widget, "Info.plist", WIDGET_INFO)
+        found = self.errors(version="1.7.0", build="800")
+        self.assertEqual(len(found), 4, found)
+
+    def test_unresolved_settings_and_foreign_ids(self):
+        self.info(CFBundleDisplayName="$(PRODUCT_NAME)")
+        self.assertIn("CFBundleDisplayName ist nicht aufgelöst", self.errors()[0])
+        self.info(CFBundleIdentifier="com.knitelarlberg.klimabilanz.TEAM")
+        self.assertIn("statt com.knitelarlberg.klimabilanz", self.errors()[0])
+        self.info()
+        self.plist(self.widget, "Info.plist", dict(WIDGET_INFO, CFBundleIdentifier="com.example.widgets"))
+        self.assertIn("gehört nicht zu", self.errors()[0])
+
+    def test_the_widgets_must_be_there(self):
+        os.rename(self.widget, os.path.join(self.tmp.name, "gone"))
+        self.assertIn("die Widget-Erweiterung fehlt in PlugIns/", self.errors()[0])
+
+    # --- AppConfig.json ------------------------------------------------------------------------------------
+
+    def test_no_address_of_a_service_the_variant_does_not_have(self):
+        for key, without in (("updateManifestURL", "APPSTORE"), ("liveConfigURL", "NOLIVE"), ("apiBaseURL", "NOACCOUNTS")):
+            with self.subTest(key=key):
+                self.write(self.app, "AppConfig.json", json.dumps(dict(CONFIG, **{key: "https://example.org"})).encode())
+                found = self.errors()
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(key, found[0])
+                if without != "APPSTORE":
+                    self.assertEqual(self.errors(" ".join(name for name in STORE.split() if name != without)), [])
+
+    # --- leftover texts ------------------------------------------------------------------------------------
+
+    def binary(self, *sections, folder=None, **options):
+        self.write(folder or self.app, "KlimaBilanz" if folder is None else "KlimaBilanzWidgets", macho(list(sections), **options))
+
+    def test_a_leftover_text_is_an_error_and_shows_its_literal(self):
+        self.binary(("__TEXT", "__cstring", "Fahrt\0Tipp auf „In AltStore aktualisieren“\0Ende\0".encode()))
+        self.assertEqual(self.errors(), ["APPSTORE: „AltStore“ 1× in KlimaBilanz.app (Texte über AltStore) – Tipp auf „In AltStore aktualisieren“"])
+        self.binary(("__TEXT", "__cstring", b"\0"))
+        self.binary(("__TEXT", "__cstring", "Mit Google anmelden\0".encode()), folder=self.widget)
+        self.assertIn("NOACCOUNTS: „Mit Google anmelden“ 1× in KlimaBilanzWidgets.appex", self.errors()[0])
+        self.assertEqual(self.errors("APPSTORE NOLIVE"), [])
+
+    def test_only_loaded_data_counts(self):
+        # The symbol table is stripped from an archive, and four letters in machine code are no text.
+        self.binary(("__TEXT", "__text", b"AltStore"), ("__DATA", "__bss", b"AltStore"), symbols=b"_$s11KlimaBilanz13AltStoreView\0")
+        self.assertEqual(self.errors(), [])
+        self.binary(("__TEXT", "__const", b"\0AltStoreView\0"), ("__DATA", "__data", b"SideStore"))
+        self.assertEqual(len(self.errors()), 2)
+
+    def test_universal_binaries_are_read_too(self):
+        self.binary(("__TEXT", "__cstring", b"altstore://source?url=\0"), fat=True)
+        self.assertEqual(len(self.errors()), 1)
+
+    def test_text_files_of_the_bundle_are_searched(self):
+        # JSON may escape what the source writes plainly.
+        titles = json.dumps({"title": "Nächste Abfahrten", "path": "a/b"}).replace("/", "\\/").encode("ascii")
+        self.write(self.app, "Metadata.appintents/extract.actionsdata", titles)
+        self.assertIn("in KlimaBilanz.app/Metadata.appintents/extract.actionsdata", self.errors()[0])
+        self.write(self.app, "Metadata.appintents/extract.actionsdata", b"{}")
+        self.write(self.widget, "Metadata.appintents/root.ssu.yaml", "- metadata:\n    name: PlanConnectionIntent_3\n".encode())
+        found = self.errors()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("KlimaBilanzWidgets.appex/Metadata.appintents/root.ssu.yaml", found[0])
+
+    def test_pending_compile_outs_are_warnings_only_when_asked(self):
+        self.binary(("__TEXT", "__cstring", "AltStore\0Nächste Abfahrten\0".encode()))
+        with mock.patch.dict(check.PENDING, {"APPSTORE": "T2"}, clear=True):
+            self.assertEqual(len(self.errors()), 2, "the upload does not go through with leftovers")
+            errors, warnings, _ = self.check(allow_pending=True)
+            self.assertEqual((len(errors), len(warnings)), (1, 1))
+            self.assertIn("NOLIVE", errors[0])
+            self.assertTrue(warnings[0].endswith("[offen: T2]"), warnings)
+
+    def test_a_finished_condition_asks_for_its_line_to_go(self):
+        with mock.patch.dict(check.PENDING, {"NOLIVE": "T3"}, clear=True):
+            fine = self.check()[2]
+        self.assertTrue(any("NOLIVE" in line and "Zeile in PENDING löschen (T3)" in line for line in fine), fine)
+        self.assertFalse(any("APPSTORE" in line and "PENDING" in line for line in fine), fine)
+
+    def test_every_phrase_can_be_seen_in_a_binary(self):
+        """Swift keeps literals of up to 15 bytes in the machine code: such a phrase would never be found, and the check would always
+        pass. Each phrase has to be in a longer literal (between interpolations) or be the name of a type."""
+        literals, types = {"code": [], "packages": []}, set()
+        for place, folders in (("code", ("App/Sources", "Shared", "Widgets/Sources")), ("packages", ("Packages/*/Sources",))):
+            for folder in folders:
+                for path in glob.glob(os.path.join(ROOT, folder, "**", "*.swift"), recursive=True):
+                    with open(path, encoding="utf-8") as f:
+                        source = f.read()
+                    types.update(re.findall(r"\b(?:struct|class|enum|actor) (\w+)", source))
+                    for line in source.split("\n"):
+                        if line.lstrip().startswith("//"):
+                            continue
+                        for literal in re.findall(r'"((?:[^"\\]|\\.)*)"', line):
+                            literals[place] += [part for part in re.split(r"\\\((?:[^()]|\([^()]*\))*\)", literal) if len(part.encode()) > 15]
+        for condition, phrases in check.FORBIDDEN.items():
+            for phrase, _ in phrases:
+                with self.subTest(condition=condition, phrase=phrase):
+                    found = phrase in types or any(phrase in literal for literal in literals["code"])
+                    if condition == "APPSTORE":   # itms-services:// is built in KlimaCore until T2 moves it into the app
+                        found = found or any(phrase in literal for literal in literals["packages"])
+                    else:
+                        self.assertFalse(any(phrase in literal for literal in literals["packages"]),
+                                         "the packages know no conditions: this phrase could never go away")
+                    self.assertTrue(found, "in no literal of more than 15 bytes")
+
+    # --- compile conditions --------------------------------------------------------------------------------
+
+    @staticmethod
+    def log(app=STORE, widget=STORE, core=""):
+        call = "    builtin-SwiftDriver -- /Applications/Xcode.app/usr/bin/swiftc -module-name {} -O {} @/x/{}.SwiftFileList -DSWIFT_PACKAGE_LIKE\n"
+        return "CompileC -DAPPSTORE x.c\n" + "".join(
+            call.format(module, " ".join("-D" + name for name in names.split()), module)
+            for module, names in (("KlimaBilanz", app), ("KlimaBilanzWidgets", widget), ("KlimaCore", core)) if names is not None)
+
+    def test_the_conditions_reached_the_compiler(self):
+        self.assertEqual(self.errors(build_log=self.log()), [])
+        for log, expected in ((self.log(app=""), "KlimaBilanz: mit keiner Bedingung übersetzt"),
+                              (self.log(widget="APPSTORE"), "KlimaBilanzWidgets: mit APPSTORE übersetzt statt APPSTORE NOLIVE NOACCOUNTS"),
+                              (self.log(widget=None), "KlimaBilanzWidgets: kein Compiler-Aufruf"),
+                              (self.log(core="NOLIVE"), "KlimaCore: Paket mit NOLIVE übersetzt")):
+            with self.subTest(expected=expected):
+                found = self.errors(build_log=log)
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(expected, found[0])
+
+    # --- signature -----------------------------------------------------------------------------------------
+
+    def test_the_signature(self):
+        good = {"com.apple.security.application-groups": [GROUP], "com.apple.developer.team-identifier": "SECRETTEAM"}
+        options = dict(signed=True, app_group=GROUP)
+        self.assertEqual(self.errors(read_entitlements=lambda path: good, **options), [])
+        for entitlements, expected in ((dict(good, **{"com.apple.security.application-groups": []}), "ohne die App-Gruppe"),
+                                       (dict(good, **{"get-task-allow": True}), "get-task-allow"),
+                                       (dict(good, **{"com.apple.developer.applesignin": ["Default"]}), "Sign in with Apple"),
+                                       (None, "keine lesbare Signatur")):
+            with self.subTest(expected=expected):
+                found = self.errors(read_entitlements=lambda path: entitlements, **options)
+                self.assertEqual(len(found), 2, "app and extension")
+                self.assertIn(expected, found[0])
+                self.assertNotIn("SECRETTEAM", " ".join(found), "the logs are public")
+
+    # --- the command ---------------------------------------------------------------------------------------
+
+    def run_main(self, *argv, summary=None):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": summary or ""}):
+            code = check.main(list(argv))
+        return code, out.getvalue()
+
+    def test_the_command(self):
+        summary = os.path.join(self.tmp.name, "summary.md")
+        code, out = self.run_main("--app", self.app + "/", "--conditions", STORE, "--version", "1.6.0", "--build", "734", summary=summary)
+        self.assertEqual(code, 0, out)
+        self.assertIn("--- 0 Fehler, 0 offen", out)
+        with open(summary, encoding="utf-8") as f:
+            self.assertIn("### App-Store-Variante `APPSTORE NOLIVE NOACCOUNTS`", f.read())
+        self.binary(("__TEXT", "__cstring", b"SideStore\0"))
+        code, out = self.run_main("--app", self.app, "--conditions", STORE)
+        self.assertEqual(code, 1)
+        self.assertIn("::error title=App-Store-Variante::APPSTORE: „SideStore“", out)
+
+    def test_wrong_calls_fail(self):
+        for argv in (("--app", self.app, "--conditions", "APPSTORE NOLIFE"), ("--app", self.app, "--conditions", "NOLIVE"),
+                     ("--app", self.tmp.name, "--conditions", STORE)):
+            with self.subTest(argv=argv):
+                code, out = self.run_main(*argv)
+                self.assertEqual(code, 1)
+                self.assertIn("::error", out)
+
+
+if __name__ == "__main__":
+    unittest.main()
