@@ -9,6 +9,11 @@ Status 2026-12-25. Written from a read-only audit of review guidelines, privacy,
 - **GitHub secret names actually used** (differ from the names further below; workflows must accept both, preferring these):
   `APPLE_TEAM_ID`, `APPSTORE_API_KEY_ID` (= ASC_KEY_ID), `APPSTORE_API_ISSUER_ID` (= ASC_ISSUER_ID), `APPSTORE_API_KEY_P8` (= ASC_KEY_P8, full PEM; tolerate a body without BEGIN/END lines by adding them).
   The existing `ios.yml` signed step reads `ASC_*` only, so it does not trigger today; still gate it (T0).
+- **Accounts and cloud: decided by the owner on 2026-12-25.** Every variant gets sign-in (Apple, Google, Microsoft, X, e-mail, passkeys and more), sync and a
+  cloud backup on Supabase; signing in stays voluntary. This replaces „without accounts“ in the next line, in T4 and in the texts of T6/T8. A workflow of its own
+  builds it (contract: `docs/CLOUD_SUPABASE.md` as soon as it is on main); until then both variants stay NOACCOUNTS. For every other track and review:
+  keep NOLIVE and NOACCOUNTS independent (the coming store variant is `APPSTORE NOLIVE` *with* accounts), do not harden „kein Konto“ or „alles bleibt auf dem
+  iPhone“ any further in texts or tests, and leave `AuthService`, `SyncService`, `SetAccountSection`, the welcome page, `backend/` and `Packages/KlimaCloud` to it.
 - Store v1: **without the unofficial ÖBB/VAO live features** (NOLIVE) and **without accounts** (NOACCOUNTS), both as compile-time flags so they can be switched later. Variant `intern` (internal TestFlight only) keeps all features.
 - Logos/Landeswappen off in APPSTORE builds. App name "KlimaBilanz". Free, Austria (owner may widen later).
 - Public contact e-mail / name / town for Datenschutz and Impressum: **pending from the owner** – use placeholders; a store build must fail while placeholders remain.
