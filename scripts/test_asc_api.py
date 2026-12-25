@@ -443,6 +443,167 @@ class ProfileTests(unittest.TestCase):
         self.assertFalse(any(c[0] == "DELETE" for c in self.fake.calls))
 
 
+APP = "com.knitelarlberg.klimabilanz"
+
+
+class FakeStore:
+    """The part of App Store Connect the App Store workflow asks: apps, App IDs, builds, uploads, internal groups. `builds` and `uploads` are
+    callables, so a test can let Apple take its time. Parameters Apple does not have for a path are refused, as Apple does."""
+
+    ALLOWED = {
+        "/v1/apps": {"filter[bundleId]", "fields[apps]", "limit"},
+        "/v1/bundleIds": {"filter[identifier]", "limit"},
+        "/v1/bundleIds/B1/bundleIdCapabilities": {"limit"},
+        "/v1/builds": {"filter[app]", "filter[version]", "filter[preReleaseVersion.version]", "fields[builds]", "fields[preReleaseVersions]",
+                       "fields[buildBetaDetails]", "include", "sort", "limit"},
+        "/v1/apps/A1/buildUploads": {"filter[cfBundleVersion]", "fields[buildUploads]", "limit"},
+        "/v1/betaGroups": {"filter[app]", "filter[isInternalGroup]", "fields[betaGroups]", "limit"},
+        "/v1/betaGroups/G1/betaTesters": {"fields[betaTesters]", "limit"},
+    }
+
+    def __init__(self, builds=(), uploads=(), groups=(), testers=()):
+        self.builds, self.uploads = (x if callable(x) else (lambda value=x: value) for x in (builds, uploads))
+        self.groups, self.testers, self.queries = groups, testers, []
+
+    def __call__(self, request, timeout=None):
+        url = urllib.parse.urlsplit(request.full_url)
+        query = dict(urllib.parse.parse_qsl(url.query))
+        self.queries.append((url.path, query))
+        unknown = set(query) - self.ALLOWED.get(url.path, set())
+        if url.path not in self.ALLOWED or unknown:
+            body = json.dumps({"errors": [{"title": "A parameter has an invalid value", "detail": f"{url.path} {sorted(unknown)}"}]})
+            raise urllib.error.HTTPError(request.full_url, 400, "err", {}, io.BytesIO(body.encode()))
+        included = []
+        if url.path == "/v1/apps":
+            data = [{"type": "apps", "id": i, "attributes": {"bundleId": b}} for i, b in (("A0", APP + ".other"), ("A1", APP))
+                    if b.startswith(query["filter[bundleId]"])]
+        elif url.path == "/v1/bundleIds":
+            data = [{"type": "bundleIds", "id": i, "attributes": {"identifier": b}} for i, b in (("B2", APP + ".widgets"), ("B1", APP))
+                    if b.startswith(query["filter[identifier]"])]
+        elif url.path.endswith("bundleIdCapabilities"):
+            data = [{"type": "bundleIdCapabilities", "id": "C1", "attributes": {"capabilityType": "APP_GROUPS"}}]
+        elif url.path == "/v1/builds":
+            data = []
+            for n, (version, build, state, internal) in enumerate(self.builds()):
+                if query.get("filter[version]", build) != build or query.get("filter[preReleaseVersion.version]", version) != version:
+                    continue
+                data.append({"type": "builds", "id": f"X{n}", "attributes": {
+                    "version": build, "processingState": state, "buildAudienceType": "INTERNAL_ONLY", "usesNonExemptEncryption": False},
+                    "relationships": {"preReleaseVersion": {"data": {"type": "preReleaseVersions", "id": f"V{n}"}},
+                                      "buildBetaDetail": {"data": {"type": "buildBetaDetails", "id": f"X{n}"}}}})
+                included += [{"type": "preReleaseVersions", "id": f"V{n}", "attributes": {"version": version}},
+                             {"type": "buildBetaDetails", "id": f"X{n}", "attributes": {"internalBuildState": internal}}]
+        elif url.path.endswith("buildUploads"):
+            data = [{"type": "buildUploads", "id": str(n), "attributes": {"cfBundleVersion": build, "state": {
+                "state": state, "errors": [{"code": code, "description": text} for code, text in errors]}}}
+                for n, (build, state, errors) in enumerate(self.uploads()) if query.get("filter[cfBundleVersion]", build) == build]
+        elif url.path == "/v1/betaGroups":
+            data = [{"type": "betaGroups", "id": "G1", "attributes": {"isInternalGroup": True, "hasAccessToAllBuilds": every}} for every in self.groups]
+        else:
+            data = [{"type": "betaTesters", "id": str(n), "attributes": {"state": state}} for n, state in enumerate(self.testers)]
+        return FakeResponse(200, {"data": data, "included": included})
+
+
+def run_cli(argv, opener, **env):
+    """(exit code, stdout, stderr) of asc_api.main with a throwaway key file and no real token."""
+    out, err = io.StringIO(), io.StringIO()
+    old, make_token = dict(os.environ), asc_api.make_token
+    with tempfile.NamedTemporaryFile(suffix=".p8") as key:
+        os.environ.update({"ASC_KEY_PATH": key.name, "ASC_KEY_ID": "KEYID12345", "ASC_ISSUER_ID": "I", **env})
+        asc_api.make_token = lambda *a, **k: "TOKEN"
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = asc_api.main(argv, opener=opener)
+        finally:
+            asc_api.make_token = make_token
+            os.environ.clear()
+            os.environ.update(old)
+    return code, out.getvalue(), err.getvalue()
+
+
+class AppStoreTests(unittest.TestCase):
+    def test_app_and_app_id_with_exactly_this_identifier(self):
+        self.assertEqual(run_cli(["app-id", "--bundle-id", APP], FakeStore())[:2], (0, "A1\n"))
+        code, _, err = run_cli(["app-id", "--bundle-id", APP + ".o"], FakeStore())
+        self.assertEqual(code, 3)
+        self.assertIn("keine App", err)
+        self.assertEqual(run_cli(["check-bundle-id", "--bundle-id", APP, "--capability", "APP_GROUPS"], FakeStore())[:2],
+                         (0, f"App-ID {APP}: vorhanden, mit APP_GROUPS\n"))
+        code, out, _ = run_cli(["check-bundle-id", "--bundle-id", APP, "--capability", "APP_GROUPS", "--capability", "APPLE_ID_AUTH"], FakeStore())
+        self.assertEqual((code, out), (3, f"App-ID {APP}: vorhanden, es fehlt: APPLE_ID_AUTH\n"))
+        self.assertEqual(run_cli(["check-bundle-id", "--bundle-id", APP + ".x"], FakeStore())[0], 3)
+
+    def test_build_number_is_above_everything_apple_has_seen(self):
+        def number(store, floor):
+            return int(run_cli(["next-build", "--app", "A1", "--at-least", str(floor)], store)[1])
+        self.assertEqual(number(FakeStore(), 1001), 1001)
+        builds = [("1.5.0", "1003", "VALID", "IN_BETA_TESTING"), ("1.4.0", "9", "VALID", "EXPIRED")]
+        self.assertEqual(number(FakeStore(builds), 1001), 1004)
+        self.assertEqual(number(FakeStore(builds), 1010), 1010)
+        # A number Apple refused is used up, although there is no build of it. 1010 > 999: numbers, not text.
+        self.assertEqual(number(FakeStore(builds, [("1010", "FAILED", []), ("999", "COMPLETE", [])]), 1001), 1011)
+        self.assertEqual([asc_api.build_number(x) for x in ("12", "12.3", "", None, "x")], [12, 12, 0, 0, 0])
+
+    def test_overview_names_no_one(self):
+        store = FakeStore([("1.5.0", "1001", "VALID", "IN_BETA_TESTING")], groups=[True], testers=["INSTALLED", "INVITED", "INVITED"])
+        code, out, _ = run_cli(["testflight", "--app", "A1"], store)
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines(), [
+            "Interne Testergruppe: 1 installiert, 2 eingeladen · bekommt jeden Build von selbst",
+            "1.5.0 (1001) · verarbeitet · bei den internen Testern · nur für interne Tester"])
+        # Names are not even asked for.
+        asked = [query for path, query in store.queries if "beta" in path]
+        self.assertEqual({q.get("fields[betaTesters]", "state") for q in asked}, {"state"})
+        self.assertNotIn("name", json.dumps(asked))
+        self.assertIn("noch keine", run_cli(["testflight", "--app", "A1"], FakeStore())[1])
+
+    def wait(self, builds, uploads=(), seconds=300):
+        """(exit code, lines) of a wait where every look at Apple costs 30 seconds."""
+        now, said = [0.0], []
+        fake = asc_api.Client(lambda: "TOKEN", opener=FakeStore(builds, uploads, groups=[True]))
+        original = asc_api.wait_for_build
+
+        def waiting(client, app, version, build, wait, say):
+            return original(client, app, version, build, wait, say, sleep=lambda s: now.__setitem__(0, now[0] + s), clock=lambda: now[0])
+        asc_api.wait_for_build = waiting
+        try:
+            return asc_api.testflight(fake, "A1", "1.5.0", "1001", seconds, said.append), said, now[0]
+        finally:
+            asc_api.wait_for_build = original
+
+    def test_waits_until_the_testers_have_it(self):
+        steps = iter([[], [], [("1.5.0", "1001", "PROCESSING", None)], [("1.5.0", "1001", "VALID", "PROCESSING")]])
+        code, said, waited = self.wait(lambda: next(steps, [("1.5.0", "1001", "VALID", "IN_BETA_TESTING")]))
+        self.assertEqual((code, waited), (0, 120.0))
+        self.assertEqual(said[1:], ["1.5.0 (1001) · Apple hat ihn noch nicht in der Liste", "1.5.0 (1001) · Apple verarbeitet ihn noch",
+                                    "1.5.0 (1001) · verarbeitet · noch nicht bereit · nur für interne Tester",
+                                    "1.5.0 (1001) · verarbeitet · bei den internen Testern · nur für interne Tester"])
+
+    def test_says_when_no_group_gets_it_when_apple_refuses_and_when_time_is_up(self):
+        self.assertEqual(self.wait([("1.5.0", "1001", "VALID", "READY_FOR_BETA_TESTING")])[0], 6)
+        self.assertEqual(self.wait([("1.5.0", "1001", "VALID", "MISSING_EXPORT_COMPLIANCE")])[0], 6)
+        self.assertEqual(self.wait([("1.5.0", "1001", "PROCESSING", None)], seconds=90)[0], 4)
+        self.assertEqual(self.wait([], seconds=90)[0], 4)
+        reason = [("1001", "FAILED", [("90626", "Invalid Siri Support. Contact erika@example.com")])]
+        for builds in ([], [("1.5.0", "1001", "INVALID", None)]):
+            code, said, waited = self.wait(builds, reason)
+            self.assertEqual((code, waited), (5, 0.0))
+            self.assertIn("Fehler 90626: Invalid Siri Support. Contact <…>", said)
+
+    def test_error_keeps_apples_code_and_hides_the_ids(self):
+        fake = FakeAsc()
+        fake.fail_with = (403, {"errors": [{"code": "FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED", "title": "A required agreement is missing",
+                                            "detail": "Team ABCDE12345, key KEYID12345, erika@example.com"}]})
+        code, _, err = run_cli(["app-id", "--bundle-id", APP], fake, APPLE_TEAM_ID="ABCDE12345")
+        self.assertEqual(code, 1)
+        self.assertIn("wartet eine Vereinbarung", err)
+        for secret in ("ABCDE12345", "KEYID12345", "erika"):
+            self.assertNotIn(secret, err)
+        with self.assertRaises(asc_api.AscError) as context:
+            asc_api.app_id(fake_client(fake), APP)
+        self.assertEqual((context.exception.status, context.exception.codes), (403, {"FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED"}))
+
+
 def fake_profile(devices, get_task_allow=False, all_devices=False):
     plist = {"Name": "XC Ad Hoc: com.knitelarlberg.klimabilanz", "TeamIdentifier": ["ABCDE12345"],
              "Entitlements": {"get-task-allow": get_task_allow, "application-identifier": "ABCDE12345.com.knitelarlberg.klimabilanz"}}

@@ -1,0 +1,337 @@
+name: App Store
+
+# Signs the app with the owner's Apple account and uploads it to App Store Connect, where TestFlight hands it to the internal testers.
+# Only by hand: Actions › App Store › Run workflow. Nothing here submits a build for review, releases it or invites external testers.
+# docs/APP_STORE_PLAN.md, T7.
+#   • variant intern: every feature, exported "for internal testing only" (Apple then never accepts it for review)
+#   • variant store: the conditions of scripts/appstore_flavor.py, refused as long as something is left in it that does not belong there
+#   • only_prepare: looks at App Store Connect and changes nothing (Linux, a minute). With probe it also makes a certificate and two
+#     profiles and deletes them again: the only way to see whether the key may sign and both App IDs have the App Group
+# Signing: per run a new Apple Distribution certificate and two App Store profiles through the App Store Connect API
+# (scripts/appstore_signing.py). A run that uploads nothing takes them back; those of an uploaded build stay, because Apple may reject a
+# build whose certificate is revoked.
+# Secrets: APPLE_TEAM_ID, APPSTORE_API_KEY_ID, APPSTORE_API_ISSUER_ID, APPSTORE_API_KEY_P8 (team key with the role Admin); the names
+# ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, ASC_KEY_BASE64 work too.
+# PUBLIC repository: the output of xcodebuild goes into files on the runner, only scrubbed lines are printed (scripts/appstore_hints.py),
+# and neither an .ipa nor an archive, a log or a profile ever becomes an artifact – they carry the name of the account holder.
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: "intern = alle Funktionen, nur für interne TestFlight-Tester · store = für die App-Store-Prüfung"
+        type: choice
+        options: [intern, store]
+        default: intern
+      version:
+        description: "Version, z. B. 1.6.0 (leer = die des neuesten Releases)"
+        type: string
+        default: ""
+      only_prepare:
+        description: "Nur nachsehen, nichts bauen: App-Eintrag, App-IDs, Testergruppe, letzte Builds"
+        type: boolean
+        default: false
+      probe:
+        description: "Beim Nachsehen auch die Signatur proben (Zertifikat anlegen und gleich widerrufen – Apple schickt dazu eine E-Mail)"
+        type: boolean
+        default: false
+      runner:
+        description: "Mac von GitHub. Bekommt der Lauf 15 Minuten lang keinen, einen anderen nehmen"
+        type: choice
+        options: [macos-26, macos-26-intel, macos-15, macos-15-intel]
+        default: macos-26
+
+run-name: ${{ inputs.only_prepare && 'App Store · nachsehen' || format('App Store · {0} zu TestFlight', inputs.variant) }}
+
+permissions:
+  contents: read
+
+# Two runs at once would pick the same build number.
+concurrency:
+  group: appstore
+  cancel-in-progress: false
+
+env:
+  APP_BUNDLE_ID: com.knitelarlberg.klimabilanz
+  WIDGET_BUNDLE_ID: com.knitelarlberg.klimabilanz.widgets
+  APP_GROUP: group.com.knitelarlberg.klimabilanz
+
+jobs:
+  prepare:
+    name: Vorbereiten
+    if: github.repository == 'Jecuro1/KLIMATICKET-APP'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      app: ${{ steps.asc.outputs.app }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Version
+        id: version
+        env:
+          WANTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          VERSION="${WANTED#v}"
+          if [ -z "$VERSION" ]; then
+            VERSION=$(git ls-remote --tags --refs origin 'v*' | sed -E 's#.*refs/tags/v##' \
+              | grep -E '^[0-9]+(\.[0-9]+){1,2}$' | sort -V | tail -1)
+          fi
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "::error title=Version::Die Version muss wie 1.6.0 aussehen"; exit 1; }
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Version $VERSION"
+
+      - name: App Store Connect
+        id: asc
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID || secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID || secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 || secrets.ASC_KEY_P8 }}
+          ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          source scripts/appstore_env.sh
+          APP=$(python3 scripts/asc_api.py app-id --bundle-id "$APP_BUNDLE_ID")
+          echo "app=$APP" >> "$GITHUB_OUTPUT"
+          {
+            echo "App in App Store Connect: vorhanden"
+            python3 scripts/asc_api.py check-bundle-id --bundle-id "$APP_BUNDLE_ID" --capability APP_GROUPS
+            python3 scripts/asc_api.py check-bundle-id --bundle-id "$WIDGET_BUNDLE_ID" --capability APP_GROUPS
+            python3 scripts/asc_api.py testflight --app "$APP"
+          } | tee build-report.txt
+          { echo '### App Store Connect'; echo; sed 's/^/- /' build-report.txt; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Signatur proben
+        if: inputs.only_prepare && inputs.probe
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID || secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID || secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 || secrets.ASC_KEY_P8 }}
+          ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          source scripts/appstore_env.sh
+          python3 scripts/appstore_signing.py probe --dir "$RUNNER_TEMP/sign" --label "Probe $GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          rm -rf "$RUNNER_TEMP/sign"
+
+  build:
+    name: Bauen, signieren, hochladen
+    needs: prepare
+    if: ${{ !inputs.only_prepare }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    outputs:
+      build: ${{ steps.sign.outputs.build }}
+      uploaded: ${{ steps.upload.outputs.uploaded }}
+    env:
+      VARIANT: ${{ inputs.variant }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      # The images put their own, much newer OpenSSL first; keychain and codesign want what the system's writes.
+      KB_OPENSSL: /usr/bin/openssl
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Variante
+        env:
+          STORE_LIVE: ${{ vars.APPSTORE_LIVE }}
+          STORE_ACCOUNTS: ${{ vars.APPSTORE_ACCOUNTS }}
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          FLAVOR=(python3 scripts/appstore_flavor.py "$VARIANT" --live "$STORE_LIVE" --accounts "$STORE_ACCOUNTS")
+          COND=$("${FLAVOR[@]}")
+          echo "COND=$COND" >> "$GITHUB_ENV"
+          "${FLAVOR[@]}" --build-settings | tee build/flavor-settings.txt
+
+      - name: Select Xcode
+        run: |
+          CURRENT=$(xcodebuild -version | head -1 | awk '{print $2}')
+          if [ "${CURRENT%%.*}" -lt 26 ]; then
+            XCODE=$(printf '%s\n' /Applications/Xcode_26*.app | sort -V | tail -1)
+            sudo xcode-select -s "$XCODE/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      # As in store-check.yml: a service the variant does not have gets no address.
+      - name: App configuration
+        env:
+          TARIFFS_URL: ${{ vars.TARIFFS_URL || format('https://github.com/{0}/releases/latest/download/tariffs.json', github.repository) }}
+          LIVE_URL: ${{ format('https://raw.githubusercontent.com/{0}/main/data/live_config.json', github.repository) }}
+          CLOUD_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          set -euo pipefail
+          case " $COND " in *" NOLIVE "*) ;; *) export LIVE_CONFIG_URL="$LIVE_URL" ;; esac
+          case " $COND " in *" NOACCOUNTS "*) ;; *) export API_BASE_URL="$CLOUD_URL" ;; esac
+          python3 scripts/write_app_config.py App/Resources/AppConfig.json
+
+      - name: Xcode-Projekt (App-Store-Variante)
+        run: |
+          set -euo pipefail
+          xcodegen generate
+          python3 scripts/appstore_plist.py App/Supporting/Info.plist --conditions "$COND" \
+            --entitlements App/Supporting/KlimaBilanz.entitlements
+          xcodebuild -resolvePackageDependencies -project KlimaBilanz.xcodeproj -scheme KlimaBilanz > /dev/null
+
+      - name: Signatur vorbereiten
+        id: sign
+        env:
+          APP: ${{ needs.prepare.outputs.app }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID || secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID || secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 || secrets.ASC_KEY_P8 }}
+          ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          source scripts/appstore_env.sh
+          # Above everything Apple has seen, and in a range of its own: the sideload builds count from 100.
+          BUILD=$(python3 scripts/asc_api.py next-build --app "$APP" --at-least "$((1000 + GITHUB_RUN_NUMBER))")
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "KlimaBilanz $VERSION ($BUILD)"
+          python3 scripts/appstore_signing.py create --dir "$RUNNER_TEMP/sign" --label "$BUILD.$GITHUB_RUN_ATTEMPT" --keychain
+
+      - name: Archivieren
+        run: |
+          set -euo pipefail
+          SETTINGS=(); while IFS= read -r LINE; do SETTINGS+=("$LINE"); done < build/flavor-settings.txt
+          xcodebuild archive \
+            -project KlimaBilanz.xcodeproj -scheme KlimaBilanz -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/KlimaBilanz.xcarchive \
+            "${SETTINGS[@]}" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" DEVELOPMENT_TEAM="$KB_TEAM" \
+            OTHER_CODE_SIGN_FLAGS="--keychain $KB_KEYCHAIN" \
+            KB_APP_PROFILE="$KB_APP_PROFILE" KB_WIDGET_PROFILE="$KB_WIDGET_PROFILE" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+            > build/archive.log 2>&1 \
+            || { python3 scripts/appstore_hints.py build/archive.log --redact "$RUNNER_TEMP/sign/redact.json"; exit 1; }
+          echo "Archiv fertig."
+
+      # Signs for the App Store and looks at the result before anything goes to Apple. intern: texts of a compile-out that is still being
+      # built are warnings (PENDING in scripts/check_appstore_build.py), for store everything counts.
+      - name: Signierte App prüfen
+        run: |
+          set -euo pipefail
+          OPTIONS=(--team "$KB_TEAM" --profile "$APP_BUNDLE_ID=$KB_APP_PROFILE" --profile "$WIDGET_BUNDLE_ID=$KB_WIDGET_PROFILE")
+          CHECK=(--conditions "$COND" --version "$VERSION" --build "$BUILD" --signed --app-group "$APP_GROUP" --build-log build/archive.log)
+          if [ "$VARIANT" = "intern" ]; then OPTIONS+=(--internal-only); CHECK+=(--allow-pending); fi
+          for DESTINATION in export upload; do
+            python3 scripts/appstore_export_options.py --out "$RUNNER_TEMP/sign/$DESTINATION.plist" --destination "$DESTINATION" "${OPTIONS[@]}"
+          done
+          xcodebuild -exportArchive -archivePath build/KlimaBilanz.xcarchive -exportOptionsPlist "$RUNNER_TEMP/sign/export.plist" \
+            -exportPath build/export > build/export.log 2>&1 \
+            || { python3 scripts/appstore_hints.py build/export.log --redact "$RUNNER_TEMP/sign/redact.json"; exit 1; }
+          IPA=$(find build/export -maxdepth 1 -name '*.ipa' | head -1)
+          test -n "$IPA"
+          rm -rf build/ipa
+          mkdir -p build/ipa
+          unzip -q "$IPA" -d build/ipa
+          python3 scripts/check_appstore_build.py --app build/ipa/Payload/KlimaBilanz.app "${CHECK[@]}"
+
+      - name: Zu TestFlight hochladen
+        id: upload
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID || secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID || secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 || secrets.ASC_KEY_P8 }}
+          ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          source scripts/appstore_env.sh
+          xcodebuild -exportArchive -archivePath build/KlimaBilanz.xcarchive -exportOptionsPlist "$RUNNER_TEMP/sign/upload.plist" \
+            -exportPath build/upload -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            > build/upload.log 2>&1 \
+            || {
+              python3 scripts/appstore_hints.py build/upload.log --redact "$RUNNER_TEMP/sign/redact.json"
+              # What Apple says about the build itself is final. Anything else (login, connection) gets a second way with the same .ipa.
+              if grep -qE 'ITMS-9[0-9]{4}|Code=9[0-9]{4}|Validation failed|already been used' build/upload.log; then exit 1; fi
+              echo "Zweiter Weg: altool"
+              xcrun altool --upload-app --type ios --file "$(find build/export -maxdepth 1 -name '*.ipa' | head -1)" \
+                --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" > build/altool.log 2>&1 \
+                || { python3 scripts/appstore_hints.py build/altool.log --redact "$RUNNER_TEMP/sign/redact.json"; exit 1; }
+            }
+          echo "uploaded=true" >> "$GITHUB_OUTPUT"
+          echo "KlimaBilanz $VERSION ($BUILD) ist bei Apple."
+
+      # Certificate and profiles of a run that uploaded nothing. `drop` asks App Store Connect first: when the upload arrived although this
+      # job failed, they stay.
+      - name: Zurücknehmen, wenn nichts hochgeladen wurde
+        if: always() && steps.upload.outputs.uploaded != 'true'
+        env:
+          APP: ${{ needs.prepare.outputs.app }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID || secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID || secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 || secrets.ASC_KEY_P8 }}
+          ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -f "$RUNNER_TEMP/sign/state.json" || { echo "Nichts angelegt, nichts zurückzunehmen."; exit 0; }
+          source scripts/appstore_env.sh
+          python3 scripts/appstore_signing.py drop --dir "$RUNNER_TEMP/sign" --unless-uploaded "$APP" "$BUILD"
+
+      - name: Schlüssel vom Runner löschen
+        if: always()
+        run: |
+          if [ -n "${KB_KEYCHAIN:-}" ]; then security delete-keychain "$KB_KEYCHAIN" || true; fi
+          rm -rf "$RUNNER_TEMP/sign" build/export build/ipa build/upload build/*.log
+
+      # Symbols for crash reports (scripts/symbolicate_diagnostics.py). Function names and line numbers, nothing of the signature.
+      - name: dSYM
+        if: steps.upload.outputs.uploaded == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: dSYM-appstore-${{ env.VERSION }}-${{ env.BUILD }}
+          path: build/KlimaBilanz.xcarchive/dSYMs
+          retention-days: 90
+
+  testflight:
+    name: Bis zu den Testern
+    needs: [prepare, build]
+    if: always() && needs.build.outputs.uploaded == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Warten, bis Apple den Build verarbeitet hat
+        env:
+          APP: ${{ needs.prepare.outputs.app }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD: ${{ needs.build.outputs.build }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID || secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID || secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 || secrets.ASC_KEY_P8 }}
+          ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          source scripts/appstore_env.sh
+          set +e
+          python3 scripts/asc_api.py testflight --app "$APP" --version "$VERSION" --build "$BUILD" --wait 6000 | tee report.txt
+          CODE=${PIPESTATUS[0]}
+          set -e
+          { echo "### KlimaBilanz $VERSION ($BUILD)"; echo; sed 's/^/- /' report.txt; } >> "$GITHUB_STEP_SUMMARY"
+          case "$CODE" in
+            0) echo "::notice title=TestFlight::KlimaBilanz $VERSION ($BUILD) ist bei den internen Testern." ;;
+            4) echo "::warning title=TestFlight::Apple arbeitet noch an $VERSION ($BUILD). Später mit only_prepare noch einmal nachsehen." ;;
+            5) echo "::error title=TestFlight::Apple hat $VERSION ($BUILD) abgelehnt, die Gründe stehen im Log dieses Schritts."; exit 1 ;;
+            6) echo "::warning title=TestFlight::$VERSION ($BUILD) ist fertig, aber keine interne Testergruppe bekommt ihn: App Store Connect › KlimaBilanz › TestFlight › Interne Tests." ;;
+            *) exit "$CODE" ;;
+          esac

@@ -22,7 +22,21 @@ Commands:
   check-ipa FILE
       Compares the devices in the ad-hoc .ipa's profiles with the enabled iPhones of the team (counts only).
 
-Environment: ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH (a .p8 written by `key`) for the API commands.
+For the App Store workflow (.github/workflows/appstore.yml, docs/APP_STORE_PLAN.md T7; the certificate and the profiles are made by
+scripts/appstore_signing.py):
+  app-id --bundle-id ID
+      Prints the id of the app record; exit code 3 when App Store Connect has none.
+  check-bundle-id --bundle-id ID [--capability APP_GROUPS …]
+      Exit code 3 when the App ID or one of its capabilities is missing.
+  next-build --app APP [--at-least N]
+      A build number above everything App Store Connect knows, uploads that failed included, and not below N.
+  testflight --app APP [--version V --build N [--wait SECONDS]]
+      The internal groups (how many testers, how far they are) and the builds. With --build: that build, and with --wait until Apple has
+      processed it. Exit codes: 0 internal testers have it, 4 Apple still works on it, 5 Apple refused it, 6 processed, but no internal
+      group gets it.
+
+Environment: ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH (a .p8 written by `key`) for the API commands. KB_OPENSSL: another openssl than
+the first in PATH. Names, e-mail addresses and the name of a tester group are never asked for or printed.
 """
 import argparse
 import base64
@@ -55,8 +69,18 @@ PEM_RE = re.compile(
 )
 
 
+# The runner images for macOS put a very new OpenSSL first; the workflow names the one of the system.
+OPENSSL = os.environ.get("KB_OPENSSL") or "openssl"
+EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
 class AscError(Exception):
-    pass
+    """`status` and `codes`: Apple's answer, when it was one (403, {"FORBIDDEN_ERROR"})."""
+
+    def __init__(self, message, status=None, codes=()):
+        super().__init__(message)
+        self.status = status
+        self.codes = frozenset(codes)
 
 
 def notice(kind, message):
@@ -115,7 +139,7 @@ def write_key(pem, path):
     with os.fdopen(fd, "w") as f:
         f.write(pem)
     os.chmod(path, 0o600)
-    openssl = shutil.which("openssl")
+    openssl = shutil.which(OPENSSL)
     if openssl:
         proc = subprocess.run([openssl, "pkey", "-in", path, "-noout"], capture_output=True)
         if proc.returncode != 0:
@@ -172,7 +196,7 @@ def raw_to_der_signature(raw):
     return b"\x30" + bytes([len(body)]) + body
 
 
-def make_token(key_path, key_id, issuer_id, now=None, lifetime=TOKEN_LIFETIME, openssl="openssl"):
+def make_token(key_path, key_id, issuer_id, now=None, lifetime=TOKEN_LIFETIME, openssl=OPENSSL):
     if not key_id or not issuer_id:
         raise AscError("ASC_KEY_ID und ASC_ISSUER_ID müssen gesetzt sein")
     now = int(time.time() if now is None else now)
@@ -209,7 +233,7 @@ class Client:
     def scrub(self, text):
         for secret in self.redact:
             text = re.sub(re.escape(secret), "<…>", text, flags=re.I)
-        return text
+        return EMAIL_RE.sub("<…>", text)
 
     def request(self, method, path, body=None, query=None):
         url = path if path.startswith("https://") else self.base + path
@@ -236,15 +260,18 @@ class Client:
             raise AscError(f"App Store Connect nicht erreichbar ({error.reason})") from error
 
     def fail(self, what, status, payload):
-        details = []
+        details, codes = [], set()
         for err in (payload or {}).get("errors", [])[:3]:
             details.append(" – ".join(str(x) for x in (err.get("title"), err.get("detail")) if x))
+            codes.add(str(err.get("code") or ""))
         hint = ""
         if status == 401:
             hint = " (Schlüssel-ID, Issuer-ID oder Schlüssel passen nicht zusammen)"
+        elif any("AGREEMENT" in code for code in codes):
+            hint = " (in App Store Connect wartet eine Vereinbarung auf deine Zustimmung)"
         elif status == 403:
             hint = " (der API-Schlüssel braucht die Rolle „Admin“)"
-        raise AscError(self.scrub(f"{what}: HTTP {status}{hint}" + (": " + "; ".join(details) if details else "")))
+        raise AscError(self.scrub(f"{what}: HTTP {status}{hint}" + (": " + "; ".join(details) if details else "")), status, codes)
 
     def get_all(self, path, query=None):
         items = []
@@ -264,7 +291,8 @@ def client_from_env(env=os.environ, opener=None, redact=()):
     if not key_path or not os.path.isfile(key_path):
         raise AscError("ASC_KEY_PATH fehlt – zuerst `asc_api.py key --out …` ausführen")
     key_id, issuer = env.get("ASC_KEY_ID", "").strip(), env.get("ASC_ISSUER_ID", "").strip()
-    return Client(lambda: make_token(key_path, key_id, issuer), opener=opener, redact=redact)
+    known = [value for value in (key_id, issuer, env.get("APPLE_TEAM_ID", "").strip()) if len(value) > 3]
+    return Client(lambda: make_token(key_path, key_id, issuer), opener=opener, redact=[*redact, *known])
 
 
 # ---------------------------------------------------------------- devices
@@ -421,6 +449,178 @@ def check_ipa(ipa_path, wanted=None):
     return lines, ok
 
 
+# ---------------------------------------------------------------- App Store / TestFlight
+
+def app_id(client, bundle_id):
+    """The id of the app record with exactly this bundle id, or None (Apple's filter also finds longer ones)."""
+    for app in client.get_all("/v1/apps", {"filter[bundleId]": bundle_id, "fields[apps]": "bundleId", "limit": "200"}):
+        if app.get("attributes", {}).get("bundleId") == bundle_id:
+            return app["id"]
+    return None
+
+
+def bundle_id_resource(client, identifier):
+    """The App ID with exactly this identifier, or None."""
+    for item in client.get_all("/v1/bundleIds", {"filter[identifier]": identifier, "limit": "200"}):
+        if item.get("attributes", {}).get("identifier") == identifier:
+            return item
+    return None
+
+
+def capabilities(client, bundle):
+    """{"APP_GROUPS", …} of an App ID. Which groups are assigned is not in the API – only a profile tells."""
+    items = client.get_all(f"/v1/bundleIds/{bundle['id']}/bundleIdCapabilities", {"limit": "200"})
+    return {item.get("attributes", {}).get("capabilityType") for item in items}
+
+
+def build_number(text):
+    """The number of a CFBundleVersion („1001“, or the first part of „1001.2“); 0 when it is none."""
+    match = re.match(r"\d+", str(text or ""))
+    return int(match.group(0)) if match else 0
+
+
+def highest_build(client, app):
+    """The highest build number App Store Connect has seen for the app. `buildUploads` also lists the ones Apple refused: their numbers are
+    used up, but they are no builds."""
+    builds = client.get_all("/v1/builds", {"filter[app]": app, "fields[builds]": "version", "limit": "200"})
+    uploads = client.get_all(f"/v1/apps/{app}/buildUploads", {"fields[buildUploads]": "cfBundleVersion", "limit": "200"})
+    return max([0] + [build_number(b.get("attributes", {}).get("version")) for b in builds]
+               + [build_number(u.get("attributes", {}).get("cfBundleVersion")) for u in uploads])
+
+
+def related(payload):
+    """{(type, id): resource} of the resources a JSON:API answer brings along."""
+    return {(item["type"], item["id"]): item for item in payload.get("included", [])}
+
+
+def find_builds(client, app, version=None, build=None, limit=5):
+    """The newest builds as dictionaries: version, build, state, audience, internal (InternalBetaState), compliance_known, expired."""
+    query = {"filter[app]": app, "sort": "-uploadedDate", "limit": str(limit), "include": "preReleaseVersion,buildBetaDetail",
+             "fields[builds]": "version,uploadedDate,processingState,buildAudienceType,usesNonExemptEncryption,expired,"
+                               "preReleaseVersion,buildBetaDetail",
+             "fields[preReleaseVersions]": "version", "fields[buildBetaDetails]": "internalBuildState"}
+    if version:
+        query["filter[preReleaseVersion.version]"] = version
+    if build:
+        query["filter[version]"] = build
+    status, payload = client.request("GET", "/v1/builds", query=query)
+    if status != 200:
+        client.fail("Builds abfragen", status, payload)
+    known, found = related(payload), []
+    for item in payload.get("data", []):
+        def linked(name):
+            data = (item.get("relationships", {}).get(name) or {}).get("data") or {}
+            return known.get((data.get("type"), data.get("id")), {}).get("attributes", {})
+        attrs = item.get("attributes", {})
+        found.append({"id": item["id"], "version": linked("preReleaseVersion").get("version", "?"), "build": attrs.get("version", "?"),
+                      "state": attrs.get("processingState", "?"), "audience": attrs.get("buildAudienceType"),
+                      "internal": linked("buildBetaDetail").get("internalBuildState"), "expired": bool(attrs.get("expired")),
+                      "compliance_known": attrs.get("usesNonExemptEncryption") is not None})
+    return found
+
+
+def upload_problems(client, app, build):
+    """(state, [lines]) of the upload with this build number: what Apple would write in its e-mail. State None: Apple knows no such upload."""
+    status, payload = client.request("GET", f"/v1/apps/{app}/buildUploads", query={
+        "filter[cfBundleVersion]": build, "fields[buildUploads]": "cfBundleVersion,state,uploadedDate", "limit": "5"})
+    if status != 200:
+        client.fail("Uploads abfragen", status, payload)
+    state, lines = None, []
+    for item in payload.get("data", []):
+        detail = item.get("attributes", {}).get("state") or {}
+        state = detail.get("state") or state
+        for kind, label in (("errors", "Fehler"), ("warnings", "Hinweis"), ("infos", "Info")):
+            for entry in detail.get(kind) or []:
+                lines.append(client.scrub(f"{label} {entry.get('code', '')}: {entry.get('description', '')}".strip()))
+    return state, lines
+
+
+def internal_groups(client, app):
+    """[{id, all_builds, testers: {state: count}}] – neither the name of the group nor anything about the testers but how far they are."""
+    groups = client.get_all("/v1/betaGroups", {"filter[app]": app, "filter[isInternalGroup]": "true",
+                                               "fields[betaGroups]": "isInternalGroup,hasAccessToAllBuilds", "limit": "200"})
+    found = []
+    for group in groups:
+        testers = {}
+        for tester in client.get_all(f"/v1/betaGroups/{group['id']}/betaTesters", {"fields[betaTesters]": "state", "limit": "200"}):
+            state = tester.get("attributes", {}).get("state") or "?"
+            testers[state] = testers.get(state, 0) + 1
+        found.append({"id": group["id"], "all_builds": bool(group.get("attributes", {}).get("hasAccessToAllBuilds")), "testers": testers})
+    return found
+
+
+BUILD_STATES = {"PROCESSING": "Apple verarbeitet ihn noch", "VALID": "verarbeitet", "INVALID": "von Apple abgelehnt", "FAILED": "von Apple abgelehnt"}
+INTERNAL_STATES = {
+    "PROCESSING": "noch nicht bereit", "PROCESSING_EXCEPTION": "Fehler bei Apple", "MISSING_EXPORT_COMPLIANCE": "Angabe zur Verschlüsselung fehlt",
+    "READY_FOR_BETA_TESTING": "bereit, aber keiner internen Gruppe zugeteilt", "IN_BETA_TESTING": "bei den internen Testern",
+    "EXPIRED": "abgelaufen", "IN_EXPORT_COMPLIANCE_REVIEW": "Prüfung der Verschlüsselung läuft"}
+TESTER_STATES = {"NOT_INVITED": "noch nicht eingeladen", "INVITED": "eingeladen", "ACCEPTED": "Einladung angenommen", "INSTALLED": "installiert",
+                 "REVOKED": "entfernt"}
+
+
+def describe_build(build):
+    parts = [f"{build['version']} ({build['build']})", BUILD_STATES.get(build["state"], build["state"])]
+    if build["state"] == "VALID":
+        parts.append(INTERNAL_STATES.get(build["internal"], str(build["internal"])))
+        if build["audience"] == "INTERNAL_ONLY":
+            parts.append("nur für interne Tester")
+    return " · ".join(parts)
+
+
+def describe_groups(groups):
+    if not groups:
+        return "Interne Testergruppe: noch keine"
+    lines = []
+    for group in groups:
+        testers = ", ".join(f"{count} {TESTER_STATES.get(state, state)}" for state, count in sorted(group["testers"].items())) or "noch niemand darin"
+        lines.append(f"Interne Testergruppe: {testers} · " + ("bekommt jeden Build von selbst" if group["all_builds"] else "Builds werden einzeln zugeteilt"))
+    return "\n".join(lines)
+
+
+def wait_for_build(client, app, version, build, seconds, say, sleep=time.sleep, clock=time.monotonic, pause=30):
+    """Polls until Apple has processed the build. Returns the build (or None: never seen) and says every change once."""
+    deadline, last = clock() + seconds, None
+    while True:
+        found = find_builds(client, app, version, build, limit=1)
+        current = found[0] if found else None
+        line = describe_build(current) if current else f"{version} ({build}) · Apple hat ihn noch nicht in der Liste"
+        if line != last:
+            say(line)
+            last = line
+        if current and current["state"] in ("INVALID", "FAILED"):
+            return current
+        if current and current["state"] == "VALID" and current["internal"] not in (None, "PROCESSING"):
+            return current
+        if not current and upload_problems(client, app, build)[0] == "FAILED":
+            return None
+        if clock() >= deadline:
+            return current
+        sleep(pause)
+
+
+def testflight(client, app, version=None, build=None, wait=0, say=print):
+    """Prints the internal groups and the builds; returns the exit code described at the top."""
+    say(describe_groups(internal_groups(client, app)))
+    if not build:
+        builds = find_builds(client, app, version)
+        for item in builds:
+            say(describe_build(item))
+        if not builds:
+            say("Noch kein Build in App Store Connect")
+        return 0
+    current = wait_for_build(client, app, version, build, wait, say)
+    state, lines = upload_problems(client, app, build)
+    for line in lines:
+        say(line)
+    if current is None:
+        return 5 if state == "FAILED" else 4
+    if current["state"] in ("INVALID", "FAILED"):
+        return 5
+    if current["state"] != "VALID" or current["internal"] in (None, "PROCESSING"):
+        return 4
+    return 0 if current["internal"] == "IN_BETA_TESTING" else 6
+
+
 # ---------------------------------------------------------------- CLI
 
 def device_from_args(args):
@@ -448,6 +648,19 @@ def main(argv=None, opener=None):
     p_chk = sub.add_parser("check-ipa")
     p_chk.add_argument("ipa")
     p_chk.add_argument("--offline", action="store_true", help="do not ask the API for the registered devices")
+    p_app = sub.add_parser("app-id")
+    p_app.add_argument("--bundle-id", required=True)
+    p_bid = sub.add_parser("check-bundle-id")
+    p_bid.add_argument("--bundle-id", required=True)
+    p_bid.add_argument("--capability", action="append", default=[])
+    p_next = sub.add_parser("next-build")
+    p_next.add_argument("--app", required=True)
+    p_next.add_argument("--at-least", type=int, default=1)
+    p_tf = sub.add_parser("testflight")
+    p_tf.add_argument("--app", required=True)
+    p_tf.add_argument("--version")
+    p_tf.add_argument("--build")
+    p_tf.add_argument("--wait", type=int, default=0, metavar="SECONDS")
     args = parser.parse_args(argv)
 
     try:
@@ -486,6 +699,28 @@ def main(argv=None, opener=None):
             if wanted is not None:
                 print(f"Registrierte, aktive iPhones im Team: {len(wanted)}")
             return 0 if ok else 2
+        if args.command == "app-id":
+            found = app_id(client_from_env(opener=opener), args.bundle_id)
+            if not found:
+                notice("error", f"In App Store Connect gibt es keine App mit der Bundle-ID {args.bundle_id}")
+                return 3
+            print(found)
+            return 0
+        if args.command == "check-bundle-id":
+            client = client_from_env(opener=opener)
+            bundle = bundle_id_resource(client, args.bundle_id)
+            if not bundle:
+                notice("error", f"Die App-ID {args.bundle_id} gibt es im Entwicklerportal nicht")
+                return 3
+            missing = sorted(set(args.capability) - capabilities(client, bundle))
+            print(f"App-ID {args.bundle_id}: vorhanden" + (f", es fehlt: {', '.join(missing)}" if missing else f", mit {', '.join(args.capability)}" if args.capability else ""))
+            return 3 if missing else 0
+        if args.command == "next-build":
+            print(max(highest_build(client_from_env(opener=opener), args.app) + 1, args.at_least))
+            return 0
+        if args.command == "testflight":
+            return testflight(client_from_env(opener=opener), args.app, args.version, args.build, args.wait,
+                              say=lambda line: print(line, flush=True))
     except AscError as error:
         notice("error", str(error))
         return 1
