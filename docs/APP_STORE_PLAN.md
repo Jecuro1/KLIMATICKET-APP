@@ -5,7 +5,7 @@ Status 2026-12-25. Written from a read-only audit of review guidelines, privacy,
 ## Owner state and decisions (authoritative, overrides anything below)
 
 - Paid Apple Developer Program membership, **Individual**, publishing as a private person. EU DSA status: **not a trader** (done).
-- Done in the portals by the owner: App IDs `com.knitelarlberg.klimabilanz` (App Groups + Sign in with Apple) and `com.knitelarlberg.klimabilanz.widgets` (App Groups); App Group `group.com.knitelarlberg.klimabilanz` registered (not yet assigned to the two App IDs via "Configure"); App Store Connect app record "KlimaBilanz" (primary language German, SKU `klimabilanz-ios`); free-apps agreement active; GitHub Pages source = GitHub Actions.
+- Done in the portals by the owner: App IDs `com.knitelarlberg.klimabilanz` (App Groups + Sign in with Apple) and `com.knitelarlberg.klimabilanz.widgets` (App Groups); App Group `group.com.knitelarlberg.klimabilanz` registered and, according to the owner (2026-12-25), assigned to both App IDs via "Configure" – confirm it with the first provisioning profile; App Store Connect app record "KlimaBilanz" (primary language German, SKU `klimabilanz-ios`); free-apps agreement active; GitHub Pages source = GitHub Actions.
 - **GitHub secret names actually used** (differ from the names further below; workflows must accept both, preferring these):
   `APPLE_TEAM_ID`, `APPSTORE_API_KEY_ID` (= ASC_KEY_ID), `APPSTORE_API_ISSUER_ID` (= ASC_ISSUER_ID), `APPSTORE_API_KEY_P8` (= ASC_KEY_P8, full PEM; tolerate a body without BEGIN/END lines by adding them).
   The existing `ios.yml` signed step reads `ASC_*` only, so it does not trigger today; still gate it (T0).
