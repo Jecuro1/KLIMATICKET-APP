@@ -224,8 +224,8 @@ class SigningTests(unittest.TestCase):
         for options, stays, waited in (({"builds": ["PROCESSING"]}, True, 0), ({"builds": ["VALID"]}, True, 0), ({"upload": "PROCESSING"}, True, 0),
                                        ({"upload": "FAILED"}, False, 0), ({"builds": ["INVALID"], "upload": "FAILED"}, False, 0),
                                        ({"upload": "AWAITING_UPLOAD"}, False, 180), ({}, False, 180)):
-            with self.subTest(**options), mock.patch.object(signing.time, "sleep") as sleep:
-                portal = self.portal(**options)
+            with self.subTest(**options):
+                portal, sleep = self.portal(**options), mock.Mock()
                 self.assertEqual(self.run_main(portal, "create", "--label", "1001.1")[0], 0)
                 with mock.patch.object(signing.arrived, "__defaults__", (180, 20, sleep)):
                     code, _, err = self.run_main(portal, "drop", "--unless-uploaded", "A1", "1001")
