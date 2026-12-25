@@ -324,23 +324,17 @@ struct Repository {
         DashLayoutStore.shared.deleteGoals()              // MARK: uebersicht – own goals and which of them popped (the layout stays)
     }
 
-    /// "Alles löschen" that also reaches the cloud: with a signed-in account every row is tombstoned and uploaded
-    /// first, otherwise the data would come back with the next full download. Returns false when the upload failed
-    /// (the tombstones stay hidden on the device and the next sync uploads them).
+    /// "Alles löschen" that also reaches the cloud. Returns false when the account could not be emptied yet: this iPhone is empty, the
+    /// account follows as soon as there is a connection.
     @discardableResult
     func deleteAllDataEverywhere() async -> Bool {
-        #if !NOACCOUNTS
-        if app.auth.isSignedIn, app.auth.isCloudAvailable {
-            let ok = await app.sync.deleteAllDataEverywhere(context: context, auth: app.auth)
-            deleteDeviceOnlyData()
-            commit(sync: false)
-            app.settings.selectedTicketID = nil
-            refreshWidgets()
-            return ok
-        }
-        #endif
-        await app.replacement.perform { deleteAllData() }
+        let local = { await self.app.replacement.perform { self.deleteAllData() } }
+        #if NOACCOUNTS
+        await local()
         return true
+        #else
+        return await app.account.wipe(local: local) != .cloudLater   // MARK: cloud
+        #endif
     }
 
     // MARK: settings – "Demo-Daten entfernen"

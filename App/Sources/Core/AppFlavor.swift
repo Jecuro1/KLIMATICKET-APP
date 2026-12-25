@@ -70,12 +70,12 @@ extension AppState {
     var isSignedIn: Bool { false }
     var syncsToAccount: Bool { false }
     #else
-    /// The stored profile has been read (`AuthService.isLoaded`).
-    var isAccountLoaded: Bool { auth.isLoaded }
-    /// The build has a server to sign in to.
-    var hasCloud: Bool { auth.isCloudAvailable }
-    var isSignedIn: Bool { auth.isSignedIn }
+    /// The stored session has been read: only now it is known who is signed in.
+    var isAccountLoaded: Bool { auth.isLoaded && account.isLoaded }   // MARK: cloud – `auth` goes with AuthService
+    /// Something about accounts appears (`AccountModel.hasCloud`). False: every screen looks as in a build without accounts.
+    var hasCloud: Bool { account.hasCloud }
+    var isSignedIn: Bool { account.profile != nil }
     /// The rows of this iPhone are synced with a cloud account.
-    var syncsToAccount: Bool { (auth.profile?.isCloud ?? false) && auth.isCloudAvailable }
+    var syncsToAccount: Bool { account.profile != nil }
     #endif
 }

@@ -78,20 +78,19 @@ final class AppLaunch {
     init(store: StoreLoader, makeAppState: @escaping () -> AppState) {
         self.store = store
         self.makeAppState = makeAppState
-        store.onOpen = { [weak self] _, event in self?.storeDidOpen(event) }
+        store.onOpen = { [weak self] container, event in self?.storeDidOpen(container, event) }
         store.start()
     }
 
-    private func storeDidOpen(_ event: StoreLoader.OpenEvent) {
+    private func storeDidOpen(_ container: ModelContainer, _ event: StoreLoader.OpenEvent) {
         if self.app == nil { BackupSettingsSnapshot.applyPendingIfNeeded() }   // MARK: data – a restore's settings, before the stores read them
         let app = self.app ?? makeAppState()
         self.app = app
-        #if !NOACCOUNTS
-        if event == .startedFresh {
-            // The rows are gone from this device: a signed-in account downloads everything again (the pull cursors
-            // would otherwise only fetch changes newer than the last sync).
-            app.sync.resetSyncCursor()
-        }
+        #if !NOACCOUNTS   // MARK: cloud
+        app.account.attach(container.mainContext, app: app)
+        // The rows are gone from this device: a signed-in account downloads everything again (the pull cursors would otherwise only
+        // fetch changes newer than the last sync).
+        if event == .startedFresh { app.account.storeWasReset() }
         #endif
     }
 }

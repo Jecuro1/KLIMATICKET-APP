@@ -10,9 +10,6 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @Query(filter: #Predicate<TicketEntity> { $0.deletedAt == nil }) private var tickets: [TicketEntity]
-    #if !NOACCOUNTS
-    @State private var showsAccountSwitch = false
-    #endif
     @State private var showsWhatIf = false   // MARK: whatif – klimabilanz://whatif
     /// The scene was in the background since the last activation. A plain .inactive → .active (Control Center,
     /// Notification Center, a system alert, the app switcher, the launch itself) is no return to the app.
@@ -60,38 +57,7 @@ struct RootView: View {
             ToastOverlay()
         }
         #if !NOACCOUNTS
-        .alert("Anderes Konto angemeldet", isPresented: $showsAccountSwitch, presenting: app.sync.pendingAccountSwitch) { change in
-            Button("Daten dieses iPhones übernehmen") {
-                Task {
-                    await app.sync.mergeLocalDataIntoAccount(context: context, auth: app.auth)
-                    Repository(context: context, app: app).refreshWidgets()
-                }
-            }
-            Button(change.unsyncedItemCount > 0 ? "Durch Konto ersetzen (\(change.unsyncedItemCount) ungesichert)" : "Durch Daten des Kontos ersetzen",
-                   role: .destructive) {
-                Task {
-                    // MARK: data – the device's data first; MARK: review-daten – without that copy nothing is replaced, the question comes again
-                    guard await AutoBackupService.shared.safetyBackup(.beforeDelete, container: context.container).allowsDestructiveStep else {
-                        app.showToast("exclamationmark.triangle.fill", "Nichts ersetzt", "Die Sicherung davor ging nicht – ist der Speicher voll?", haptic: .warning)
-                        updateAccountSwitchAlert(afterDismissal: true)
-                        return
-                    }
-                    await app.sync.discardLocalDataAndSync(context: context, auth: app.auth)
-                    Repository(context: context, app: app).refreshWidgets()
-                }
-            }
-            Button("Abbrechen – abmelden", role: .cancel) {
-                Task { await app.sync.cancelAccountSwitch(auth: app.auth) }
-            }
-        } message: { change in
-            Text(Self.accountSwitchMessage(change))
-        }
-        .onChange(of: app.sync.pendingAccountSwitch, initial: true) { _, _ in
-            updateAccountSwitchAlert(afterDismissal: false)
-        }
-        .onChange(of: isCoveredByAppSheet) { _, covered in
-            if !covered { updateAccountSwitchAlert(afterDismissal: true) }
-        }
+        .accountHost { isCoveredByAppSheet }   // MARK: cloud – what the account asks and tells (docs/CLOUD_SUPABASE.md)
         #endif
         .onChange(of: tickets.isEmpty, initial: true) { _, isEmpty in
             // Tickets came from the account (reinstall, new iPhone) or from a backup loaded on the welcome page: the setup is done –
@@ -100,13 +66,6 @@ struct RootView: View {
             app.settings.onboardingCompleted = true
             app.showToast(AppFlavor.dataLoadedSymbol, "Willkommen zurück", "Deine Daten wurden geladen")
         }
-        #if !NOACCOUNTS
-        .onChange(of: app.auth.phase) { old, new in
-            // Signed in during onboarding (welcome step): fetch the account's data right away (see above).
-            guard case .signingIn = old, new == .signedIn, !app.settings.onboardingCompleted, !LaunchMode.isSandboxed else { return }
-            Task { await app.sync.sync(context: context, auth: app.auth) }
-        }
-        #endif
         .preferredColorScheme(app.settings.appearance.colorScheme)
         .tint(Theme.accent)
         .diagnosticsNavigationTracking() // MARK: Diagnostics – breadcrumbs (tab, global sheets)
@@ -148,7 +107,7 @@ struct RootView: View {
             }
             if app.settings.autoUpdateCheck { await app.refreshRemoteContent() }
             #if !NOACCOUNTS
-            await Diagnostics.measureAsync("Sync") { await app.sync.sync(context: context, auth: app.auth) }
+            await Diagnostics.measureAsync("Sync") { await app.account.sync(.launch) }
             #endif
             repo.refreshWidgets()
             await SavedRouteReminders.reconcile(context: context)   // MARK: routes – a route deleted by sync stops reminding
@@ -230,7 +189,7 @@ struct RootView: View {
         let catalogVersion = app.catalog.version
         if app.settings.autoUpdateCheck { await app.refreshRemoteContent() }
         #if !NOACCOUNTS
-        await Diagnostics.measureAsync("Sync") { await app.sync.sync(context: context, auth: app.auth) }
+        await Diagnostics.measureAsync("Sync") { await app.account.sync(.foreground) }
         #endif
         let repo = Repository(context: context, app: app)
         if app.detection.isEnabled {   // favourites and trips may have changed
@@ -245,46 +204,10 @@ struct RootView: View {
         guard let snapshot = WidgetSnapshot.load() else { return true }
         if !Calendar.vienna.isDateInToday(snapshot.generatedAt) { return true }
         #if !NOACCOUNTS
-        if let lastSync = app.sync.lastSync, lastSync > snapshot.generatedAt { return true }
+        if let lastSync = app.account.sync.lastSuccess, lastSync > snapshot.generatedAt { return true }
         #endif
         return false
     }
-
-    #if !NOACCOUNTS
-    /// The account-switch decision is a RootView alert, which SwiftUI cannot show over a sheet. Signing in happens in
-    /// Einstellungen (a sheet), so that closes first; other sheets are waited for (`isCoveredByAppSheet`).
-    private func updateAccountSwitchAlert(afterDismissal: Bool) {
-        guard app.sync.pendingAccountSwitch != nil, !LaunchMode.isSandboxed else {
-            showsAccountSwitch = false
-            return
-        }
-        guard !showsAccountSwitch else { return }
-        if app.isShowingSettings {
-            app.isShowingSettings = false   // → onChange(of: isCoveredByAppSheet) comes back here
-            return
-        }
-        guard !isCoveredByAppSheet else { return }
-        guard afterDismissal else {
-            showsAccountSwitch = true
-            return
-        }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(450))   // the sheet's dismissal animation
-            if app.sync.pendingAccountSwitch != nil, !isCoveredByAppSheet { showsAccountSwitch = true }
-        }
-    }
-
-    private static func accountSwitchMessage(_ change: SyncService.AccountSwitch) -> String {
-        let previous = change.previousEmail ?? "einem anderen Konto"
-        let current = change.newEmail ?? "einem neuen Konto"
-        var text = "Auf diesem iPhone liegen \(change.localItemCount) Einträge von \(previous). Du bist jetzt mit \(current) angemeldet. "
-        text += "Sollen sie in dieses Konto übernommen oder durch die Daten des Kontos ersetzt werden?"
-        if change.unsyncedItemCount > 0 {
-            text += " \(change.unsyncedItemCount) Änderungen wurden noch nicht gesichert und gehen beim Ersetzen verloren."
-        }
-        return text
-    }
-    #endif
 
     /// Pending quick logs (widgets/Siri) and "open add trip" requests from App Intents.
     private func handleExternalRequests() {
@@ -517,6 +440,10 @@ struct ScreenshotRouter: View {
             NavigationStack { AchievementsView(opensDetailForScreenshot: true) }
         case "settings":
             NavigationStack { SettingsView() }
+        #if !NOACCOUNTS
+        case let cloudScreen where CloudScenes.screens[cloudScreen] != nil: // MARK: cloud – the account (docs/CLOUD_SUPABASE.md §11.9)
+            CloudSceneHost(screen: cloudScreen)
+        #endif
         // MARK: polish-settings – lower parts of the long settings list
         case "settings2", "settings3", "settingsEnd":
             NavigationStack { SettingsView(screenshotScreen: screen) }

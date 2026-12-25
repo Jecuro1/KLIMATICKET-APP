@@ -313,6 +313,13 @@ open class UIControl: UIView {
     open func addTarget(_ target: Any?, action: Selector, for controlEvents: UIControl.Event) { _uiStub() }
     open func removeTarget(_ target: Any?, action: Selector?, for controlEvents: UIControl.Event) { _uiStub() }
     open func sendActions(for controlEvents: UIControl.Event) { _uiStub() }
+    open func addAction(_ action: UIAction, for controlEvents: UIControl.Event) { _uiStub() }
+}
+
+/// UIAction.h, only what a control needs: `UIAction { _ in … }`. The real initializer has more parameters, all with defaults (UIKit overlay).
+@MainActor @preconcurrency
+open class UIAction: NSObject {
+    public convenience init(title: String = "", image: UIImage? = nil, handler: @escaping (UIAction) -> Void) { _uiStub() }
 }
 
 @MainActor @preconcurrency

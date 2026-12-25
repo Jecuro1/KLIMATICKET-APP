@@ -74,6 +74,10 @@ struct AppConfig: Decodable, Sendable {
     static let urlScheme = "klimabilanz"
 
     #if !NOACCOUNTS   // docs/APP_STORE_PLAN.md, T4
+    /// MARK: cloud – the project behind accounts, sync and cloud backups (`CloudConfig.json`, docs/CLOUD_SUPABASE.md §2). nil: none.
+    var cloudProject: CloudProject? { Self.bundledProject }
+    private static let bundledProject = CloudProject.bundled()
+
     /// HTTP client of the cloud backend (nil without `apiBaseURL`). Auth and sync share one URLSession.
     var cloudClient: CloudAPIClient? {
         api.map { CloudAPIClient(baseURL: $0, transport: Self.cloudTransport, appVersion: Self.appVersion,
@@ -101,6 +105,8 @@ enum LaunchMode {
     #if DEBUG || !APPSTORE
     static var screenshotScreen: String? { UserDefaults.standard.string(forKey: "KBScreenshot") }
     static var useDemoData: Bool { UserDefaults.standard.bool(forKey: "KBDemo") }
+    /// `-KBCloud <scene>`: the scripted account (`DemoAccountScene`), in a scene or in the normal app on the simulator.  // MARK: cloud
+    static var cloudScene: String? { UserDefaults.standard.string(forKey: "KBCloud") }
 
     // MARK: Diagnostics
     /// `-KBPerf YES`: CI performance tests (KlimaBilanzPerfTests) – the normal tab interface with in-memory demo data
@@ -109,6 +115,7 @@ enum LaunchMode {
     #else
     static var screenshotScreen: String? { nil }
     static var useDemoData: Bool { false }
+    static var cloudScene: String? { nil }
     static var isPerf: Bool { false }
     #endif
     static var isScreenshot: Bool { screenshotScreen != nil }

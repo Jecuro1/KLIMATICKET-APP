@@ -92,6 +92,9 @@ final class AppState {
     private(set) var catalog: TariffCatalog
     let settings: AppSettings
     #if !NOACCOUNTS   // the rest of the app asks through AppFlavor.swift
+    // MARK: cloud – the account (docs/CLOUD_SUPABASE.md §10). `auth` and `sync` spoke to a server that never existed: nothing starts them any
+    // more, they go as soon as no screen mentions them.
+    let account: any AccountModel
     let auth: AuthService
     let sync: SyncService
     #endif
@@ -142,6 +145,7 @@ final class AppState {
         let initialCatalog = tariffs.currentCatalog()
         self.catalog = initialCatalog
         #if !NOACCOUNTS
+        self.account = AccountModels.make(config: AppConfig.shared, replacement: replacement)   // MARK: cloud
         self.auth = AuthService(config: AppConfig.shared)
         self.sync = SyncService(config: AppConfig.shared, replacement: replacement)
         #endif

@@ -1,8 +1,9 @@
 // Hand-written stand-in for AuthenticationServices' Objective-C API
 // (System/Cryptexes/OS/.../AuthenticationServices.framework/Headers). The SwiftUI
 // pieces (SignInWithAppleButton, WebAuthenticationSession, \.webAuthenticationSession)
-// come from the generated _AuthenticationServices_SwiftUI overlay. The Swift
-// overlay of this framework (passkey / credential-exchange API) is not modelled.
+// come from the generated _AuthenticationServices_SwiftUI overlay. Passkeys of the
+// platform authenticator are modelled from the headers (at the end); the Swift
+// overlay (large blobs, PRF, credential exchange) and security keys are not.
 
 @_exported import Foundation
 @_exported import FoundationShim
@@ -104,6 +105,26 @@ open class ASAuthorizationAppleIDProvider: NSObject, ASAuthorizationProvider, @u
     nonisolated public class var credentialRevokedNotification: NSNotification.Name { _asStub() }
 }
 
+/// ASAuthorizationAppleIDButton.h
+@MainActor @preconcurrency
+open class ASAuthorizationAppleIDButton: UIControl {
+    /// NS_SWIFT_NAME(ASAuthorizationAppleIDButton.ButtonType)
+    public enum ButtonType: Int, @unchecked Sendable {
+        case signIn = 0, `continue`, signUp
+        public static var `default`: ButtonType { .signIn }
+    }
+    /// NS_SWIFT_NAME(ASAuthorizationAppleIDButton.Style)
+    public enum Style: Int, @unchecked Sendable {
+        case white = 0, whiteOutline, black
+    }
+    /// + buttonWithType:style:
+    public convenience init(type: ASAuthorizationAppleIDButton.ButtonType, style: ASAuthorizationAppleIDButton.Style) { _asStub() }
+    /// NS_DESIGNATED_INITIALIZER
+    public init(authorizationButtonType type: ASAuthorizationAppleIDButton.ButtonType, authorizationButtonStyle style: ASAuthorizationAppleIDButton.Style) { _asStub() }
+    public required init?(coder: NSCoder) { _asStub() }
+    open var cornerRadius: CGFloat = 0
+}
+
 @MainActor @preconcurrency
 public protocol ASAuthorizationControllerDelegate: NSObjectProtocol {
     func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization)
@@ -195,4 +216,98 @@ open class ASWebAuthenticationSession: NSObject {
     open var canStart: Bool { _asStub() }
     open func start() -> Bool { _asStub() }
     open func cancel() { _asStub() }
+}
+
+// MARK: Passkeys (ASAuthorizationPlatformPublicKeyCredential….h, ASPublicKeyCredential.h, iPhoneOS26.4.sdk)
+
+/// NS_TYPED_EXTENSIBLE_ENUM
+public struct ASAuthorizationPublicKeyCredentialUserVerificationPreference: RawRepresentable, Hashable, @unchecked Sendable {
+    public var rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public init(_ rawValue: String) { self.rawValue = rawValue }
+    public static var preferred: Self { _asStub() }
+    public static var required: Self { _asStub() }
+    public static var discouraged: Self { _asStub() }
+}
+
+public enum ASAuthorizationPublicKeyCredentialAttachment: Int, @unchecked Sendable {
+    case platform = 0, crossPlatform
+}
+
+public protocol ASPublicKeyCredential: ASAuthorizationCredential {
+    var rawClientDataJSON: Data { get }
+    var credentialID: Data { get }
+}
+public protocol ASAuthorizationPublicKeyCredentialRegistration: ASPublicKeyCredential {
+    var rawAttestationObject: Data? { get }
+}
+/// The header has no nullability annotations, so these arrive as implicitly unwrapped.
+public protocol ASAuthorizationPublicKeyCredentialAssertion: ASPublicKeyCredential {
+    var rawAuthenticatorData: Data! { get }
+    var userID: Data! { get }
+    var signature: Data! { get }
+}
+
+open class ASAuthorizationPlatformPublicKeyCredentialRegistration: NSObject, ASAuthorizationPublicKeyCredentialRegistration, @unchecked Sendable {
+    public static var supportsSecureCoding: Bool { _asStub() }
+    public required init?(coder: NSCoder) { _asStub() }
+    open func encode(with coder: NSCoder) { _asStub() }
+    open func copy(with zone: NSZone? = nil) -> Any { _asStub() }
+    open var rawClientDataJSON: Data { _asStub() }
+    open var credentialID: Data { _asStub() }
+    open var rawAttestationObject: Data? { _asStub() }
+    open var attachment: ASAuthorizationPublicKeyCredentialAttachment { _asStub() }
+}
+
+open class ASAuthorizationPlatformPublicKeyCredentialAssertion: NSObject, ASAuthorizationPublicKeyCredentialAssertion, @unchecked Sendable {
+    public static var supportsSecureCoding: Bool { _asStub() }
+    public required init?(coder: NSCoder) { _asStub() }
+    open func encode(with coder: NSCoder) { _asStub() }
+    open func copy(with zone: NSZone? = nil) -> Any { _asStub() }
+    open var rawClientDataJSON: Data { _asStub() }
+    open var credentialID: Data { _asStub() }
+    open var rawAuthenticatorData: Data! { _asStub() }
+    open var userID: Data! { _asStub() }
+    open var signature: Data! { _asStub() }
+    open var attachment: ASAuthorizationPublicKeyCredentialAttachment { _asStub() }
+}
+
+open class ASAuthorizationPlatformPublicKeyCredentialDescriptor: NSObject, NSCopying, NSSecureCoding, @unchecked Sendable {
+    public static var supportsSecureCoding: Bool { _asStub() }
+    public required init?(coder: NSCoder) { _asStub() }
+    open func encode(with coder: NSCoder) { _asStub() }
+    open func copy(with zone: NSZone? = nil) -> Any { _asStub() }
+    public init(credentialID: Data) { super.init() }
+    open var credentialID: Data { get { _asStub() } set {} }
+}
+
+open class ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest: ASAuthorizationRequest, @unchecked Sendable {
+    /// NS_SWIFT_NAME(ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest.RequestStyle)
+    public enum RequestStyle: Int, @unchecked Sendable {
+        case standard = 0, conditional
+    }
+    open var relyingPartyIdentifier: String { _asStub() }
+    open var userID: Data { get { _asStub() } set {} }
+    open var name: String { get { _asStub() } set {} }
+    open var displayName: String? { get { _asStub() } set {} }
+    open var challenge: Data { get { _asStub() } set {} }
+    open var userVerificationPreference: ASAuthorizationPublicKeyCredentialUserVerificationPreference { get { _asStub() } set {} }
+    open var requestStyle: RequestStyle { get { _asStub() } set {} }
+    /// iOS 17.4, from the web browser protocol's class extension.
+    open var excludedCredentials: [ASAuthorizationPlatformPublicKeyCredentialDescriptor]? { get { _asStub() } set {} }
+}
+
+open class ASAuthorizationPlatformPublicKeyCredentialAssertionRequest: ASAuthorizationRequest, @unchecked Sendable {
+    open var relyingPartyIdentifier: String { get { _asStub() } set {} }
+    open var challenge: Data { get { _asStub() } set {} }
+    open var allowedCredentials: [ASAuthorizationPlatformPublicKeyCredentialDescriptor] { get { _asStub() } set {} }
+    open var userVerificationPreference: ASAuthorizationPublicKeyCredentialUserVerificationPreference { get { _asStub() } set {} }
+}
+
+open class ASAuthorizationPlatformPublicKeyCredentialProvider: NSObject, ASAuthorizationProvider, @unchecked Sendable {
+    public init(relyingPartyIdentifier: String) { super.init() }
+    open var relyingPartyIdentifier: String { _asStub() }
+    open func createCredentialRegistrationRequest(challenge: Data, name: String, userID: Data) -> ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest { _asStub() }
+    open func createCredentialRegistrationRequest(challenge: Data, name: String, userID: Data, requestStyle: ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest.RequestStyle) -> ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest { _asStub() }
+    open func createCredentialAssertionRequest(challenge: Data) -> ASAuthorizationPlatformPublicKeyCredentialAssertionRequest { _asStub() }
 }

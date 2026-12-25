@@ -108,7 +108,7 @@ enum DiagnosticsExport {
         #if NOACCOUNTS
         let account: [String: String] = [:]
         #else
-        let account = ["cloudSignedIn": "\(app.auth.isSignedIn)"]
+        let account = ["cloudConfigured": "\(app.hasCloud)", "cloudSignedIn": "\(app.isSignedIn)", "cloudSync": "\(app.account.sync.phase)"]
         #endif
         let settings: [String: String] = [
             "appearance": app.settings.appearance.rawValue,

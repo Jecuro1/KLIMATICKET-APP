@@ -6,8 +6,8 @@ import OSLog
 /// The work that follows a save, coalesced so a tap only pays for `context.save()`:
 /// • widget snapshot + timeline reload ~0.35 s later – one rebuild for a burst of commits (editor save + "Als Favorit",
 ///   "Duplizieren" with a note, quick-log ingest), after the sheet dismissal / toast animation started;
-/// • the cloud sync pass ~1 s later (SyncService also coalesces overlapping passes), followed by a widget refresh so
-///   rows pulled from other devices reach the widgets;
+/// • the cloud sync pass ~1 s later (the account model also coalesces overlapping passes and refreshes the widgets when
+///   rows of other devices came in);
 /// • a retry of a save that failed.
 /// Everything pending runs at once when the app resigns active, so a suspended task never leaves the widgets or the
 /// cloud behind.
@@ -78,12 +78,9 @@ enum CommitEffects {
         guard let target = syncTarget else { return }
         syncTarget = nil
         // From here on the pass must not be cancelled (URLSession would fail it): a commit during the pass schedules a
-        // new debounce instead, and SyncService turns it into one follow-up pass.
+        // new debounce instead, and the account model turns it into one follow-up pass.
         syncTask = nil
-        await target.app.sync.sync(context: target.context, auth: target.app.auth)
-        if case .synced = target.app.sync.state {
-            Repository(context: target.context, app: target.app).refreshWidgets()   // no-op when nothing changed
-        }
+        await target.app.account.sync(.edit)   // MARK: cloud
     }
     #endif
 
