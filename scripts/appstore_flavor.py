@@ -23,7 +23,9 @@ CONDITIONS = {
 }
 VARIANTS = ("store", "intern")
 ARMS_CATALOG = "Wappen.xcassets"
-ALARM_SOUNDS = "exitalarm-*.wav"   # App/Resources, scripts/gen_exit_alarm_sounds.py
+# App/Resources, read by the live features alone: the sounds of the Aussteige-Wecker (scripts/gen_exit_alarm_sounds.py) and the rules that say
+# which trains of a connection the ticket covers (docs/OEBB_LIVE.md).
+LIVE_RESOURCES = ("exitalarm-*.wav", "coverage_rules.json")
 
 
 def parse_conditions(text):
@@ -61,14 +63,14 @@ def build_settings(conditions):
     TARGETED_DEVICE_FAMILY: project.yml says "1" for the project, but XcodeGen's target preset puts "1,2" over it, so the built app is
     an iPad app too. On iPad Apple wants all four orientations and its own screenshots; the store variant is for the iPhone.
     EXCLUDED_SOURCE_FILE_NAMES: the Landeswappen are a catalog of their own (App/Resources/Wappen.xcassets), so that a store build can
-    leave the pictures out and not only the code that shows them. Without live data there is no Aussteige-Wecker, and its three sounds stay
-    out too. Xcode takes several names, separated by a space, each one a pattern as for fnmatch(3)."""
+    leave the pictures out and not only the code that shows them. The same goes for LIVE_RESOURCES without live data. Xcode takes several
+    names, separated by a space, each one a pattern as for fnmatch(3)."""
     settings = {
         "KB_FLAVOR_CONDITIONS": " ".join(conditions),
         "KB_NATIVE_APPLE_SIGNIN": "NO" if "NOACCOUNTS" in conditions else "YES",
         "TARGETED_DEVICE_FAMILY": "1",
     }
-    left_out = [name for condition, name in (("APPSTORE", ARMS_CATALOG), ("NOLIVE", ALARM_SOUNDS)) if condition in conditions]
+    left_out = [name for condition, names in (("APPSTORE", (ARMS_CATALOG,)), ("NOLIVE", LIVE_RESOURCES)) if condition in conditions for name in names]
     if left_out:
         settings["EXCLUDED_SOURCE_FILE_NAMES"] = " ".join(left_out)
     return settings

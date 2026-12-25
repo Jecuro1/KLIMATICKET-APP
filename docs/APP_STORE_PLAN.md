@@ -75,7 +75,7 @@ instead of carrying conditions of its own (`app.isShowingUpdate`, `app.updateMan
 - **Install links:** the `itms-services` scheme sits in `App/Sources/Services/DirectInstallLink.swift`, KlimaCore only escapes the address.
 - **Logos and Wappen:** `LogoPackStore` is `NoLogos` there (every lookup answers „none“, no configuration, no download), no switch, no
   row in Funktionen. The pictures are out too: they moved into `App/Resources/Wappen.xcassets`, and `appstore_flavor.py --build-settings`
-  passes `EXCLUDED_SOURCE_FILE_NAMES=Wappen.xcassets` (with T3 also the sounds of the Aussteige-Wecker). Xcode honours it for a catalog: `Assets.car` of both variants has no Wappen, the one
+  passes `EXCLUDED_SOURCE_FILE_NAMES=Wappen.xcassets` (with `NOLIVE` also what T3 names). Xcode honours it for a catalog: `Assets.car` of both variants has no Wappen, the one
   of the sideload build names 27 (`check_appstore_build.py` looks).
 - **App Group:** only the registered group; no search in a provisioning profile or for renamed groups.
 - **CI modes:** `#if DEBUG || !APPSTORE` – a Release build of a variant has no `-KBScreenshot`, `-KBPerf`, `-KBTheme`, no `ScreenshotRouter` and no
@@ -102,7 +102,8 @@ switch. The rest of the app asks `AppFlavor.hasTimetable` and `AppFlavor.feature
 - **Gone:** the tab „Fahrplan“ (four tabs stay), Abfahrten, Zug-Radar, Züge suchen, Störungen, Live verfolgen, Live-Mitteilungen, Anschluss-Wächter,
   Aussteige-Wecker, live prices, Offline-Modus, Einstellungen › Live-Daten; the widgets Nächste Verbindung, Abfahrten and Störungen; the
   controls Zug-Radar, Verbindung suchen and Live verfolgen; the Live Activities of the two; every App Intent that led there. `klimabilanz://plan`,
-  `board` and `radar` just open the app. The sounds of the Wecker are left out like the Wappen, `check_appstore_build.py` looks for them.
+  `board` and `radar` just open the app. The files only these features read (the sounds of the Wecker, `coverage_rules.json`) are left out like the
+  Wappen: `LIVE_RESOURCES` in `appstore_flavor.py`, and `check_appstore_build.py` looks for them.
 - **Stays, and works without a network:** seven widgets, two controls, two Live Activities („Unterwegs“, „Aufzeichnung läuft“), six App Shortcuts, 12
   of the 20 rows of Funktionen, every card and preset of the Übersicht. Where a feature had a live half, the other half got its own words:
   - *Pendel-Modus:* the next ride from the plan the user entered, with countdown and „Erfassen“; no trains, no „Verbindung suchen“.

@@ -261,20 +261,22 @@ class AppStoreBuildTests(unittest.TestCase):
         self.assertTrue(any("im Programm stehen noch fahrplan.oebb.at, anachb.vor.at (" in line for line in fine), fine)
         self.assertFalse(any(line.startswith("Live-Dienste") for line in self.check("APPSTORE NOACCOUNTS")[2]), "intern has live data")
 
-    def test_no_sound_of_the_wecker_without_live_data(self):
-        none = "KlimaBilanz.app: keine Töne des Aussteige-Weckers"
+    def test_no_file_of_the_live_features_without_live_data(self):
+        none = "KlimaBilanz.app: keine Dateien der Live-Funktionen"
         self.write(self.app, "hinweis.wav", b"RIFF")
+        self.write(self.app, "tariffs.json", b"{}")
         errors, _, fine = self.check()
         self.assertEqual(errors, [])
         self.assertIn(none, fine)
-        for name in ("exitalarm-glocke.wav", "exitalarm-sanft.wav"):
-            self.write(self.app, name, b"RIFF")
+        for name in ("coverage_rules.json", "exitalarm-sanft.wav", "exitalarm-glocke.wav"):
+            self.write(self.app, name, b"{}")
         found, _, fine = self.check()
         self.assertEqual(len(found), 1, found)
-        self.assertIn("2 Töne des Aussteige-Weckers (exitalarm-glocke.wav …)", found[0])
+        self.assertIn("Dateien der Live-Funktionen (coverage_rules.json, exitalarm-glocke.wav, exitalarm-sanft.wav)", found[0])
+        self.assertIn("EXCLUDED_SOURCE_FILE_NAMES mit exitalarm-*.wav coverage_rules.json", found[0])
         self.assertNotIn(none, fine)
         errors, _, fine = self.check("APPSTORE NOACCOUNTS")
-        self.assertEqual(errors, [], "the internal variant has the Wecker")
+        self.assertEqual(errors, [], "the internal variant has the live features")
         self.assertNotIn(none, fine)
 
     # --- leftover texts ------------------------------------------------------------------------------------

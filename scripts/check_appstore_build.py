@@ -15,7 +15,7 @@ What it checks, in the app and in every extension inside it:
   · AppConfig.json: no address of a service the variant does not have; the address of the legal pages and of the support is there
   · App Intents (Shortcuts, widgets): no text names a product of Apple – App Store Connect refuses the build for it (ITMS-90626)
   · Assets.car: no Landeswappen (App/Resources/Wappen.xcassets, left out by scripts/appstore_flavor.py --build-settings), and without live
-    data no sound of the Aussteige-Wecker
+    data none of the files only the live features read (LIVE_RESOURCES there)
   · leftover texts: a phrase per feature that the conditions compile out, searched in the data of the binaries and in the text files of
     the bundle (App Intents titles and phrases). The code would be switched off, but still in the app: App Review Guideline 2.5.19
 The upload workflow runs it without --allow-pending. Nothing here prints entitlement values: they carry the Team ID, and the logs are public."""
@@ -361,16 +361,17 @@ def asset_problems(found, conditions):
     return problems
 
 
-def sound_problems(found, conditions):
-    """Without live data there is no Aussteige-Wecker: its sounds would lie in the app unused."""
+def live_resource_problems(found, conditions):
+    """Without live data nobody reads the sounds of the Aussteige-Wecker and the rules for connections: they would lie in the app unused."""
     if "NOLIVE" not in conditions:
         return []
     problems = []
     for bundle in found:
-        names = sorted(fnmatch.filter(os.listdir(bundle.path), appstore_flavor.ALARM_SOUNDS))
+        names = sorted(name for pattern in appstore_flavor.LIVE_RESOURCES for name in fnmatch.filter(os.listdir(bundle.path), pattern))
         if names:
-            problems.append(f"{bundle.name}: enthält noch {len(names)} Töne des Aussteige-Weckers ({names[0]} …) – xcodebuild braucht "
-                            f"EXCLUDED_SOURCE_FILE_NAMES mit {appstore_flavor.ALARM_SOUNDS} (scripts/appstore_flavor.py --build-settings)")
+            problems.append(f"{bundle.name}: enthält noch Dateien der Live-Funktionen ({', '.join(names)}) – xcodebuild braucht "
+                            f"EXCLUDED_SOURCE_FILE_NAMES mit {' '.join(appstore_flavor.LIVE_RESOURCES)} "
+                            "(scripts/appstore_flavor.py --build-settings)")
     return problems
 
 
@@ -514,10 +515,10 @@ def check(app, conditions, version=None, build=None, signed=False, app_group=Non
     errors += problems
     if "APPSTORE" in conditions and not problems and os.path.exists(found[0].file("Assets.car")):
         fine.append(f"{found[0].name}/Assets.car: keine Landeswappen")
-    problems = sound_problems(found, conditions)
+    problems = live_resource_problems(found, conditions)
     errors += problems
     if "NOLIVE" in conditions and not problems:
-        fine.append(f"{found[0].name}: keine Töne des Aussteige-Weckers")
+        fine.append(f"{found[0].name}: keine Dateien der Live-Funktionen")
     fine += live_addresses(found, conditions)
     problems = info_problems(found, conditions, version, build) + config_problems(found[0], conditions)
     errors += problems
