@@ -448,12 +448,12 @@ APP = "com.knitelarlberg.klimabilanz"
 
 class FakeStore:
     """The part of App Store Connect the App Store workflow asks: apps, App IDs, builds, uploads, internal groups. `builds` and `uploads` are
-    callables, so a test can let Apple take its time. Parameters Apple does not have for a path are refused, as Apple does."""
+    callables, so a test can let Apple take its time. A parameter Apple does not take for a path is refused, as Apple does."""
 
     ALLOWED = {
         "/v1/apps": {"filter[bundleId]", "fields[apps]", "limit"},
         "/v1/bundleIds": {"filter[identifier]", "limit"},
-        "/v1/bundleIds/B1/bundleIdCapabilities": {"limit"},
+        "/v1/bundleIds/B1/bundleIdCapabilities": set(),   # `limit` is in Apple's reference, but refused
         "/v1/builds": {"filter[app]", "filter[version]", "filter[preReleaseVersion.version]", "fields[builds]", "fields[preReleaseVersions]",
                        "fields[buildBetaDetails]", "include", "sort", "limit"},
         "/v1/apps/A1/buildUploads": {"filter[cfBundleVersion]", "fields[buildUploads]", "limit"},

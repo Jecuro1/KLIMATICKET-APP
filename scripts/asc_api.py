@@ -468,8 +468,9 @@ def bundle_id_resource(client, identifier):
 
 
 def capabilities(client, bundle):
-    """{"APP_GROUPS", …} of an App ID. Which groups are assigned is not in the API – only a profile tells."""
-    items = client.get_all(f"/v1/bundleIds/{bundle['id']}/bundleIdCapabilities", {"limit": "200"})
+    """{"APP_GROUPS", …} of an App ID. Which groups are assigned is not in the API – only a profile tells. (Apple refuses `limit` here,
+    although its reference lists it.)"""
+    items = client.get_all(f"/v1/bundleIds/{bundle['id']}/bundleIdCapabilities")
     return {item.get("attributes", {}).get("capabilityType") for item in items}
 
 
