@@ -27,6 +27,8 @@ Postgres 17, Edge Runtime 1.83), **[D]** from public documentation or source cod
 **Order that keeps `main` compiling.** (1) server pushes the migration first. (2) ui's first push replaces every `app.auth` and `app.sync` in its
 files by `app.account`. (3) Only then client deletes `AuthService`, `SyncService`, the two backfill files, `AppState.auth/sync` and the Worker client in the
 package (until then it adds next to them). (4) release switches accounts on for `intern` and `store` at any time: with the empty file nothing changes.
+(5) `backend/` can go at any time, but in one push with what reads it: `E2ETests.swift`, `FullFlowE2ETests.swift`, `FixtureTests.swift` (they open `backend/test/fixtures/contract-rows.json`) and
+`Packages/KlimaCloud/E2E/`. They test the old client against the old Worker and nothing else; whoever of server and client comes first deletes them. The job „Cloud E2E“ of `ios.yml` is gone already, `cloud.yml` takes its place.
 Until (1) is on main, load the reference SQL: `psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -f <scratchpad>/exp/proto2.sql`.
 
 **The seam on main:** `CloudProject`, `SignInMethodID`, `AccountProblem` (package, with tests), `AccountModel` and its values, `NoAccountModel`, `DemoAccountModel`,
@@ -650,6 +652,8 @@ Swift end-to-end tests run when `KB_E2E_URL` is set (`KB_E2E_KEY`, `KB_E2E_MAIL`
 
 ### 13.3 Per track
 
+Everybody, before every push: type check of all variants, `scripts/check_integration.py`, `tools/check_no_brand_logos.py .` and **all** `scripts/test_*.py` (seconds): several compare the source with the phrase lists of the variants and with the texts of the store page.
+
 | Track | Before „done“ |
 |---|---|
 | server | `supabase/tests/run.sh` (standard Python or node, no packages): rows 1 to 8 and 15 over HTTP and SQL, migration on an empty database, twice `db reset`; green in `cloud.yml` |
@@ -717,4 +721,4 @@ Both triggers can be created by `postgres` · the form takes `klimabilanz://auth
 | logo pack download | a file at a public address named in `logos`; until the owner has one: null, the sideload build shows what it shows today without a server |
 | `/v1/udid*`, `/v1/ota/*` for „Direkt installieren“ | nothing: docs/DIREKT_INSTALLIEREN.md already names a public UDID page and GitHub for the files |
 
-**Disappear** (server unless named): `backend/**`, `.github/workflows/backend.yml`, `docs/CLOUDFLARE_BACKEND.md`; `Packages/KlimaCloud/E2E/**`, `E2ETests.swift`, `FullFlowE2ETests.swift`, `CloudAPIClient` and what only it uses, `AuthService`, `SyncService` (its row mappings move to `Services/Cloud/`), `SyncViaBackfill`, `SyncJourneyBackfill`, `apiBaseURL` (client); `SetCloudSetupPage`, `AuthButtonStack` in its old form, `SetDemo` (ui); `API_BASE_URL`, `CLOUDFLARE_*` in the workflows, `write_app_config.py`, README, SETUP §3, LOGO_SPEC §3.2, LOGO_ROLLOUT, DIREKT_INSTALLIEREN, ARCHITECTURE (release).
+**Disappear** (server unless named): `backend/**`, `.github/workflows/backend.yml`, `docs/CLOUDFLARE_BACKEND.md`; `Packages/KlimaCloud/E2E/**`, `E2ETests.swift`, `FullFlowE2ETests.swift`, `FixtureTests.swift` (whoever comes first, §0), `CloudAPIClient` and what only it uses, `AuthService`, `SyncService` (its row mappings move to `Services/Cloud/`), `SyncViaBackfill`, `SyncJourneyBackfill`, `apiBaseURL` (client); `SetCloudSetupPage`, `AuthButtonStack` in its old form, `SetDemo` (ui); `API_BASE_URL`, `CLOUDFLARE_*` in the workflows, `write_app_config.py`, README, SETUP §3, LOGO_SPEC §3.2, LOGO_ROLLOUT, DIREKT_INSTALLIEREN, ARCHITECTURE (release).
