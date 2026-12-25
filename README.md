@@ -94,7 +94,7 @@ Bedienung, Frost-Karten für Inhalte.
   (Fahrten auch für jeden anderen Zeitraum); jede Kombination und die Weitergabe der Zahl an den nächsten Schritt bietet „Frag
   KlimaBilanz“ in der Kurzbefehle-App. Ausprobieren unter Einstellungen › KI & Siri. Antworten aus Tagessummen auf dem iPhone, ohne Haltestellen und Orte; die Spracherkennung ist noch
   nicht auf einem iPhone geprüft ([docs/SIRI_QUESTIONS.md](docs/SIRI_QUESTIONS.md))
-- **Konten** – Anmeldung mit Google, Microsoft oder Apple (je nachdem, was dein Backend eingerichtet hat) und Cloud-Sync zwischen Geräten
+- **Konten** – Anmeldung mit Google, Microsoft oder Apple (nur was dein Backend eingerichtet hat; ohne Backend gibt es keine Anmelde-Knöpfe) und Cloud-Sync zwischen Geräten
   über ein eigenes, kostenloses Cloudflare-Backend (Worker + D1, Daten in der EU) – optional, ohne Konto bleibt alles lokal
 - **Updates mit einem Tipp** – neue Versionen werden automatisch erkannt (In-App-Hinweis, AltStore/SideStore-Quelle, TestFlight oder App Store) – ein Tipp, und die App ist aktuell; Ticketpreise aktualisieren sich von selbst
   ([docs/DIREKT_INSTALLIEREN.md](docs/DIREKT_INSTALLIEREN.md), [docs/MANUAL_UPDATE.md](docs/MANUAL_UPDATE.md))

@@ -59,7 +59,8 @@ struct UserProfile: Codable, Equatable, Sendable {
 /// • With `apiBaseURL` configured: real accounts + cloud sync. Google, Microsoft and Apple (sideloaded builds) sign
 ///   in through the Worker in `ASWebAuthenticationSession` (code + PKCE + state); signed builds use native Sign in
 ///   with Apple (`/v1/auth/apple/native`). The buttons follow the providers the server has enabled (`/v1/config`).
-/// • Without a cloud: Sign in with Apple still works locally (name/e-mail stay on device); Google/Microsoft explain the setup.
+/// • Without a cloud: Sign in with Apple still works locally (name/e-mail stay on device); Google and Microsoft are not offered
+///   (AuthButtonStack), they exist only through the Worker.
 ///
 /// Session handling lives in `SessionCoordinator`: refresh tokens are single use and rotate, so there is one in-flight
 /// refresh shared by all callers. The session lives in the Keychain "after first unlock, this device only", so
@@ -239,7 +240,7 @@ final class AuthService {
         guard provider == .google || provider == .microsoft || provider == .apple else { return }
         await waitUntilLoaded()
         guard let client else {
-            lastError = "Die Anmeldung mit \(provider.displayName) braucht ein Cloud-Konto. Richte das Cloudflare-Backend ein (siehe Einstellungen › Konto › Cloud-Sync einrichten) oder nutze „Mit Apple anmelden“ bzw. „Ohne Konto fortfahren“."
+            lastError = "Die Anmeldung mit \(provider.displayName) ist in dieser App nicht eingerichtet. KlimaBilanz funktioniert vollständig ohne Konto – deine Daten bleiben dann auf diesem iPhone."
             return
         }
         phase = .signingIn(provider)

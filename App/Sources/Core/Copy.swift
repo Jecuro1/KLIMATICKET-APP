@@ -44,7 +44,7 @@ enum Copy {
         ("Ticketpreise", "klimaticket.at (AGB 2021–2026) sowie die Websites der Verkehrsverbünde"),
         ("Fahrplan & Echtzeit", "ÖBB-Personenverkehr AG – Scotty-Fahrplanauskunft (HAFAS)"),
         ("Live-Ticketpreise", "ÖBB-Ticketshop (Standard-Ticket) · Verkehrsauskunft Österreich VAO (Verbundtarife)"),
-        ("Offline-Normalpreise", "ÖBB-Personenverkehr AG, Relationspreise, CC BY 4.0 (bearbeitet) · sonst Näherung nach Bahnkilometern; Kernzonen-Tarife der Verkehrsverbünde"),
+        ("Offline-Normalpreise", "ÖBB-Personenverkehr AG, Relationspreise (oebb.at), bearbeitet · sonst Näherung nach Bahnkilometern; Kernzonen-Tarife der Verkehrsverbünde"),
         ("KlimaTicket-Gültigkeit", "Eigene Auswertung der KlimaTicket-AGB, ohne Gewähr"),
         ("Haltestellen", "Mobilitätsverbünde Österreich OG, Haltestellenverzeichnis (Stand 10/2025, über ÖV-Güteklassen 2025 von ÖROK/BMIMI/AustriaTech), verändert (zusammengeführt, gekürzt, Koordinaten umgerechnet) · ÖBB-Personenverkehr AG Soll-Fahrplan GTFS 2026 (CC BY 4.0) · ÖBB-Infrastruktur AG Verkehrsstationen (CC BY 3.0 AT) · Stadt Wien – data.wien.gv.at (CC BY 4.0) · Land Steiermark – data.steiermark.gv.at (CC BY 4.0) · Statistik Austria – Gemeindegrenzen 2026 (CC BY 4.0)"),
         ("Orte", "© OpenStreetMap-Mitwirkende, ODbL 1.0 (openstreetmap.org/copyright)"),

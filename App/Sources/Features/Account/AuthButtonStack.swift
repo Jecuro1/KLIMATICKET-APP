@@ -23,8 +23,12 @@ struct AuthButtonStack: View {
     }
 
     /// Apple through the Worker's web flow (sideloaded builds cannot carry the Sign in with Apple entitlement).
-    private var showsWebApple: Bool {
-        !showsNativeApple && app.auth.isCloudAvailable && app.auth.isProviderEnabled(.apple)
+    private var showsWebApple: Bool { !showsNativeApple && showsWeb(.apple) }
+
+    /// A sign-in through the browser needs the Worker: without one in the build there is nothing to offer (`isProviderEnabled` says yes
+    /// until the server has answered – which it never does then, so Google and Microsoft led into an error).
+    private func showsWeb(_ provider: AuthProvider) -> Bool {
+        app.auth.isCloudAvailable && app.auth.isProviderEnabled(provider)
     }
 
     var body: some View {
@@ -49,11 +53,11 @@ struct AuthButtonStack: View {
                 appleWebButton
             }
 
-            if app.auth.isProviderEnabled(.google) {
+            if showsWeb(.google) {
                 providerButton(.google, title: "Mit Google anmelden") { GoogleLogo(size: 20) }
                     .motionTransition(.rise)
             }
-            if app.auth.isProviderEnabled(.microsoft) {
+            if showsWeb(.microsoft) {
                 providerButton(.microsoft, title: "Mit Microsoft anmelden") { MicrosoftLogo(size: 18) }
                     .motionTransition(.rise)
             }

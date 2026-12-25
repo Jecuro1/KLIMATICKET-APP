@@ -4,7 +4,8 @@ import KlimaCore
 
 /// Step 1 – brand moment: summit scene with glass chips, "Hat sich dein Ticket schon rentiert?", page dots, sign-in
 /// buttons (or "Weiter" when already signed in with an account), "Ohne Konto fortfahren · Demo ansehen" and the legal
-/// footnote.
+/// footnote. Where there is nothing to sign in to – no server in the build, or a variant without accounts – one primary
+/// "Los geht’s" and the demo.
 ///
 /// Motion (docs/MOTION.md): the page waits one beat on the plain sky while the sample year's figures are worked out, then
 /// enters in reading order – brand mark, scene, headline, buttons. In the scene the climber walks the route up to the
@@ -37,6 +38,9 @@ struct OnbWelcomeStep: View {
                                                                : OnbDemoFigures.cachedFigures)
     }
 
+    /// Google and Microsoft need the server, Apple either the server or a signed build – like the buttons (AuthButtonStack).
+    private var canSignIn: Bool { app.auth.isCloudAvailable || AppConfig.supportsNativeAppleSignIn }
+
     private var hasAccount: Bool {
         guard app.auth.isSignedIn, let profile = app.auth.profile else { return false }
         return profile.provider != .local
@@ -66,7 +70,7 @@ struct OnbWelcomeStep: View {
         .onAppear {
             if hasAccountOnAppear == nil { hasAccountOnAppear = hasAccount }
         }
-        .preference(key: OnbCoveredKey.self, value: legalDocument != nil)
+        .preference(key: OnbCoveredKey.self, value: isCovered)
         .sheet(item: $legalDocument) { document in
             OnbLegalSheet(document: document)
         }
@@ -78,11 +82,16 @@ struct OnbWelcomeStep: View {
         }
     }
 
+    /// The legal text or the preview of a backup is up.
+    private var isCovered: Bool {
+        return legalDocument != nil
+    }
+
     // MARK: Layout
 
     private func content(figures: OnbDemoFigures, flexibleHero: Bool) -> some View {
         VStack(spacing: 0) {
-            OnbWelcomeHero(figures: figures, animatesEntrance: animatesEntrance, isCovered: legalDocument != nil)
+            OnbWelcomeHero(figures: figures, animatesEntrance: animatesEntrance, isCovered: isCovered)
                 .frame(minHeight: flexibleHero ? 236 : 300,
                        idealHeight: flexibleHero ? 236 : 300,
                        maxHeight: flexibleHero ? 420 : 300)
@@ -159,6 +168,44 @@ struct OnbWelcomeStep: View {
         return (String(tagline[..<range.lowerBound]), String(tagline[tagline.index(after: range.lowerBound)...]))
     }
 
+    /// One way in, and the demo – without accounts also „Sicherung laden“.
+    private var startArea: some View {
+        VStack(spacing: Theme.Spacing.s) {
+            Button(action: startLocally) {
+                HStack(spacing: Theme.Spacing.xs) {
+                    Text("Los geht’s")
+                    Image(systemName: "arrow.right")
+                }
+            }
+            .buttonStyle(.primary)
+            demoButton
+        }
+    }
+
+    /// „… · Demo ansehen“ – one quiet tertiary row; stacked when the text is too large for one line.
+    private func tertiaryRow(_ first: some View) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.Spacing.m) {
+                first
+                Capsule()
+                    .fill(Theme.textTertiary.opacity(0.6))
+                    .frame(width: 1, height: 16)
+                    .accessibilityHidden(true)
+                demoButton
+            }
+            VStack(spacing: 0) {
+                first
+                demoButton
+            }
+        }
+    }
+
+    private func startLocally() {
+        // Back on this page after a first start: the local profile stays (no second one).
+        if !app.auth.isSignedIn { app.auth.continueWithoutAccount() }
+        onContinue()
+    }
+
     @ViewBuilder
     private var authArea: some View {
         if hasAccountOnAppear ?? hasAccount {
@@ -177,6 +224,8 @@ struct OnbWelcomeStep: View {
                 }
                 demoButton
             }
+        } else if !canSignIn {
+            startArea
         } else {
             VStack(spacing: Theme.Spacing.xs) {
                 AuthButtonStack(showsContinueWithoutAccount: false,
@@ -184,35 +233,13 @@ struct OnbWelcomeStep: View {
                                     model.didSignIn()
                                     onContinue()
                                 })
-                secondaryActions
-            }
-        }
-    }
-
-    /// "Ohne Konto fortfahren · Demo ansehen" – one quiet tertiary row; stacked when the text is too large for one line.
-    private var secondaryActions: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Theme.Spacing.m) {
-                continueWithoutAccountButton
-                Capsule()
-                    .fill(Theme.textTertiary.opacity(0.6))
-                    .frame(width: 1, height: 16)
-                    .accessibilityHidden(true)
-                demoButton
-            }
-            VStack(spacing: 0) {
-                continueWithoutAccountButton
-                demoButton
+                tertiaryRow(continueWithoutAccountButton)
             }
         }
     }
 
     private var continueWithoutAccountButton: some View {
-        Button {
-            // Back on this page after "Ohne Konto fortfahren": the local profile stays (no second one).
-            if !app.auth.isSignedIn { app.auth.continueWithoutAccount() }
-            onContinue()
-        } label: {
+        Button(action: startLocally) {
             Text("Ohne Konto fortfahren")
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(Theme.accentText)
@@ -243,7 +270,7 @@ struct OnbWelcomeStep: View {
     }
 
     private var legal: some View {
-        Text("Mit der Anmeldung akzeptierst du die [Nutzungsbedingungen](klimabilanz-legal://terms) und die [Datenschutzerklärung](klimabilanz-legal://privacy).")
+        legalText
             .font(.caption2)
             .foregroundStyle(Theme.textSecondary)
             .tint(Theme.textPrimary)
@@ -253,6 +280,14 @@ struct OnbWelcomeStep: View {
                 legalDocument = url.host() == "privacy" ? .privacy : .terms
                 return .handled
             })
+    }
+
+    /// Whoever cannot sign in accepts by using the app.
+    private var legalText: Text {
+        if canSignIn {
+            return Text("Mit der Anmeldung akzeptierst du die [Nutzungsbedingungen](klimabilanz-legal://terms) und die [Datenschutzerklärung](klimabilanz-legal://privacy).")
+        }
+        return Text("Mit der Nutzung akzeptierst du die [Nutzungsbedingungen](klimabilanz-legal://terms) und die [Datenschutzerklärung](klimabilanz-legal://privacy).")
     }
 
     private func loadDemo() {
