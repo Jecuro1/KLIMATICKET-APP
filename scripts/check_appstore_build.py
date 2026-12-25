@@ -80,6 +80,7 @@ LIVE_WORDS = re.compile(r"ÖBB|Wecker|Radar|Abfahrt|Live-|Echtzeit|verfolg", re.
 # Sections without any text of ours: machine code, call stubs, unwind tables.
 CODE_SECTIONS = {"__text", "__stubs", "__objc_stubs", "__stub_helper", "__unwind_info", "__eh_frame"}
 ZEROFILL_TYPES = {0x1, 0xC, 0x12}
+EXTENSION_FOLDERS = ("PlugIns", "Extensions")
 TEXT_FILES = (".json", ".plist", ".yaml", ".yml", ".strings", ".stringsdict", ".actionsdata", ".txt", ".html", ".xcprivacy")
 
 
@@ -160,29 +161,30 @@ class Bundle:
 def bundles(app):
     """The app first, then its extensions."""
     found = [Bundle(app, os.path.basename(app))]
-    plugins = os.path.join(app, "PlugIns")
-    for name in sorted(os.listdir(plugins)) if os.path.isdir(plugins) else []:
-        if name.endswith(".appex"):
-            found.append(Bundle(os.path.join(plugins, name), name))
+    for folder in EXTENSION_FOLDERS:
+        inside = os.path.join(app, folder)
+        for name in sorted(os.listdir(inside)) if os.path.isdir(inside) else []:
+            if name.endswith(".appex"):
+                found.append(Bundle(os.path.join(inside, name), name))
     return found
 
 
 def manifest_problems(bundle):
-    """Apple reads PrivacyInfo.xcprivacy at the root of each bundle with an executable; an API without a reason stops the upload
-    (ITMS-91053), and so does an invalid file (ITMS-91056)."""
+    """(errors, warnings). Apple reads PrivacyInfo.xcprivacy at the root of each bundle with an executable; an API without a reason stops
+    the upload (ITMS-91053), and so does an invalid file (ITMS-91056). A reason nobody needs is only untidy."""
     path = bundle.file(MANIFEST)
     if not os.path.exists(path):
-        return [f"{bundle.name}: {MANIFEST} fehlt"]
+        return [f"{bundle.name}: {MANIFEST} fehlt"], []
     try:
         manifest = privacy_manifest.load(path)
     except Exception as error:
-        return [f"{bundle.name}: {MANIFEST} ist keine Property List ({error})"]
-    problems = privacy_manifest.format_problems(manifest)
-    if not problems and os.path.isfile(bundle.executable):
+        return [f"{bundle.name}: {MANIFEST} ist keine Property List ({error})"], []
+    errors, warnings = privacy_manifest.format_problems(manifest), []
+    if not errors and os.path.isfile(bundle.executable):
         with open(bundle.executable, "rb") as f:
-            used = privacy_manifest.used_in_binary(f.read())
-        problems = privacy_manifest.usage_problems(manifest, {category: ", ".join(names) for category, names in used.items()})
-    return [f"{bundle.name}/{MANIFEST}: {problem}" for problem in problems]
+            used = {category: ", ".join(names) for category, names in privacy_manifest.used_in_binary(f.read()).items()}
+        errors, warnings = privacy_manifest.missing_reasons(manifest, used), privacy_manifest.unused_reasons(manifest, used)
+    return tuple([f"{bundle.name}/{MANIFEST}: {problem}" for problem in problems] for problems in (errors, warnings))
 
 
 def collected_data_hint(app, conditions):
@@ -233,6 +235,8 @@ def info_problems(found, conditions, version=None, build=None):
     if info.get("CFBundleIdentifier") != APP_BUNDLE_ID:
         problems.append(f"{app.name}: Bundle-ID {info.get('CFBundleIdentifier')} statt {APP_BUNDLE_ID}")
     for bundle in found:
+        if not os.path.isfile(bundle.executable):   # nothing below would look into it, and everything would seem fine
+            problems.append(f"{bundle.name}: das Programm {bundle.info.get('CFBundleExecutable')} fehlt")
         family = bundle.info.get("UIDeviceFamily")
         if family != [1]:
             problems.append(f"{bundle.name}: UIDeviceFamily ist {family}, die Store-Variante ist nur für das iPhone – xcodebuild braucht "
@@ -290,7 +294,7 @@ def sources(bundle):
         with open(bundle.executable, "rb") as f:
             yield bundle.name, searchable(f.read()), b"\0"
     for base, folders, files in os.walk(bundle.path):
-        folders[:] = sorted(folder for folder in folders if folder != "PlugIns")
+        folders[:] = sorted(folder for folder in folders if folder not in EXTENSION_FOLDERS)
         for name in sorted(files):
             path = os.path.join(base, name)
             label = f"{bundle.name}/{os.path.relpath(path, bundle.path)}"
@@ -379,8 +383,9 @@ def check(app, conditions, version=None, build=None, signed=False, app_group=Non
     errors, warnings, fine = [], [], []
     found = bundles(app)
     for bundle in found:
-        problems = manifest_problems(bundle)
+        problems, untidy = manifest_problems(bundle)
         errors += problems
+        warnings += untidy
         if not problems:
             fine.append(f"{bundle.name}/{MANIFEST}: {privacy_manifest.describe(privacy_manifest.load(bundle.file(MANIFEST)))}")
     warnings += collected_data_hint(found[0], conditions)

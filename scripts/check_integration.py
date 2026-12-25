@@ -340,7 +340,8 @@ def privacy_problems(root=ROOT):
             problems.append(f"[privacy] {rel}: not a property list ({error})")
             continue
         # A manifest that is not valid in itself is not compared with the code.
-        for problem in privacy_manifest.format_problems(manifest) or privacy_manifest.usage_problems(manifest, used):
+        for problem in (privacy_manifest.format_problems(manifest)
+                        or privacy_manifest.missing_reasons(manifest, used) + privacy_manifest.unused_reasons(manifest, used)):
             problems.append(f"[privacy] {rel}: {problem}")
     return problems
 

@@ -145,13 +145,16 @@ def format_problems(manifest):
     return problems
 
 
-def usage_problems(manifest, used):
-    """`used`: {category: where it is used, as text}. Both directions: an API without a reason stops the upload, and Apple asks to remove
-    the entry of an API the app does not use (TN3181)."""
+def missing_reasons(manifest, used):
+    """`used`: {category: where it is used, as text}. An API without a reason stops the upload."""
     have = declared(manifest)
-    problems = [f"{short(category)} fehlt im Manifest, benutzt in {where}" for category, where in sorted(used.items()) if category not in have]
-    problems += [f"{short(category)} steht im Manifest, wird aber nicht benutzt" for category in sorted(set(have) & set(REASONS)) if category not in used]
-    return problems
+    return [f"{short(category)} fehlt im Manifest, benutzt in {where}" for category, where in sorted(used.items()) if category not in have]
+
+
+def unused_reasons(manifest, used):
+    """Apple asks to remove the entry of an API the app does not use (TN3181), but does not refuse it."""
+    return [f"{short(category)} steht im Manifest, wird aber nicht benutzt"
+            for category in sorted(set(declared(manifest)) & set(REASONS)) if category not in used]
 
 
 def used_in_source(code):
@@ -165,7 +168,8 @@ def used_in_source(code):
 
 
 def used_in_binary(data):
-    """{category: [symbols]} of a Mach-O binary: exact names between NUL bytes, as the import table and the selector list hold them."""
+    """{category: [symbols]} of a Mach-O binary: exact names between NUL bytes, as the list of imports (which stays in a stripped archive)
+    and the list of selectors hold them."""
     found = {}
     for category, names in IN_BINARY.items():
         hits = [name for name in names if b"\0" + name.encode("ascii") + b"\0" in data]

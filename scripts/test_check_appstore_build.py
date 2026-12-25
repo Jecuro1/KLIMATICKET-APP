@@ -116,8 +116,11 @@ class AppStoreBuildTests(unittest.TestCase):
         self.assertEqual(self.errors(), ["KlimaBilanz.app/PrivacyInfo.xcprivacy: DiskSpace fehlt im Manifest, benutzt in NSFileSystemFreeSize"])
         self.binary(text, ("__TEXT", "__objc_methname", b"init\0systemUptime\0"), folder=self.widget)
         self.assertIn("KlimaBilanzWidgets.appex/PrivacyInfo.xcprivacy: SystemBootTime fehlt im Manifest, benutzt in systemUptime", self.errors())
-        self.binary(text, symbols=b"\0_CACurrentMediaTime\0")
-        self.assertIn("KlimaBilanz.app/PrivacyInfo.xcprivacy: UserDefaults steht im Manifest, wird aber nicht benutzt", self.errors())
+        # A reason nobody needs is untidy, but Apple does not refuse it.
+        self.binary(text)
+        self.binary(text, folder=self.widget, symbols=b"\0_CACurrentMediaTime\0")
+        errors, warnings, _ = self.check()
+        self.assertEqual((errors, warnings), ([], ["KlimaBilanzWidgets.appex/PrivacyInfo.xcprivacy: UserDefaults steht im Manifest, wird aber nicht benutzt"]))
 
     def test_an_invalid_manifest_is_an_error(self):
         self.plist(self.widget, "PrivacyInfo.xcprivacy", dict(PRIVACY, NSPrivacyTrackingDomains=[]))
@@ -185,6 +188,24 @@ class AppStoreBuildTests(unittest.TestCase):
         self.info()
         self.plist(self.widget, "Info.plist", dict(WIDGET_INFO, CFBundleIdentifier="com.example.widgets"))
         self.assertIn("gehört nicht zu", self.errors()[0])
+
+    def test_a_bundle_without_its_binary_is_not_fine(self):
+        # Every look into the binary would find nothing to complain about.
+        for path in (os.path.join(self.app, "KlimaBilanz"), os.path.join(self.widget, "KlimaBilanzWidgets")):
+            with self.subTest(path=path):
+                os.rename(path, path + ".gone")
+                found = self.errors()
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(f"das Programm {os.path.basename(path)} fehlt", found[0])
+                os.rename(path + ".gone", path)
+
+    def test_extensions_in_either_folder_are_checked(self):
+        os.makedirs(os.path.join(self.app, "Extensions"))
+        os.rename(self.widget, os.path.join(self.app, "Extensions", "KlimaBilanzWidgets.appex"))
+        self.widget = os.path.join(self.app, "Extensions", "KlimaBilanzWidgets.appex")
+        self.assertEqual(self.errors(), [])
+        self.binary(("__TEXT", "__cstring", b"altstore://source?url=\0"), folder=self.widget)
+        self.assertEqual(len(self.errors()), 1, "found once, not again as a file of the app")
 
     def test_the_widgets_must_be_there(self):
         os.rename(self.widget, os.path.join(self.tmp.name, "gone"))

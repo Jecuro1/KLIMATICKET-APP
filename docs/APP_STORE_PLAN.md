@@ -27,8 +27,11 @@ secret without that gate.
   silently false – the code would stay in the store build).
 - **Check on Linux** (three runs, each sees code the others skip): `tools/typecheck/run.sh` with no define, with
   `--define "$(python3 scripts/appstore_flavor.py intern)"` and with `--define "$(python3 scripts/appstore_flavor.py store)"`.
-- **Check on macOS, no secrets:** put `[store-build]` (variant store) or `[store-build:intern]` in the commit message, both tags for both, or
-  run *Actions › App-Store-Variante prüfen* by hand. It builds Release for the device and runs `scripts/check_appstore_build.py`.
+- **Check on macOS, no secrets:** put `[store-build]` (variant store) or `[store-build:intern]` in the commit message, both tags for both. By
+  hand, only this one job: *Actions › App-Store-Variante prüfen*, or
+  `gh api -X POST repos/Jecuro1/KLIMATICKET-APP/actions/workflows/store-check.yml/dispatches -f ref=main -f 'inputs[variant]=store'`.
+  It builds Release for the device and runs `scripts/check_appstore_build.py`. A job that ends as "cancelled" without a single step found no
+  free macOS runner at GitHub ("not acquired by Runner"): start it again.
 - **When a track is done with its compile-outs:** delete its line in `PENDING` in `scripts/check_appstore_build.py`. Until then leftover
   texts are warnings in CI (`--allow-pending`); without that option – the upload – they are errors. New phrase for `FORBIDDEN`: more than 15
   bytes, or the name of a type. Swift keeps shorter literals inside the machine code, where no search finds them; of the phrases planned

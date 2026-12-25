@@ -112,9 +112,11 @@ class PrivacyManifestTests(unittest.TestCase):
         self.assertEqual(privacy.used_in_binary(b"\0_statistics\0systemUptimeLabel\0"), {})
 
     def test_both_directions_of_a_mismatch(self):
-        self.assertEqual(privacy.usage_problems(GOOD, {privacy.USER_DEFAULTS: "a", privacy.FILE_TIMESTAMP: "b"}), [])
-        self.assertEqual(privacy.usage_problems(GOOD, {privacy.USER_DEFAULTS: "a", privacy.DISK_SPACE: "X.swift:3"}),
-                         ["DiskSpace fehlt im Manifest, benutzt in X.swift:3", "FileTimestamp steht im Manifest, wird aber nicht benutzt"])
+        used = {privacy.USER_DEFAULTS: "a", privacy.FILE_TIMESTAMP: "b"}
+        self.assertEqual((privacy.missing_reasons(GOOD, used), privacy.unused_reasons(GOOD, used)), ([], []))
+        used = {privacy.USER_DEFAULTS: "a", privacy.DISK_SPACE: "X.swift:3"}
+        self.assertEqual(privacy.missing_reasons(GOOD, used), ["DiskSpace fehlt im Manifest, benutzt in X.swift:3"])
+        self.assertEqual(privacy.unused_reasons(GOOD, used), ["FileTimestamp steht im Manifest, wird aber nicht benutzt"])
 
 
 if __name__ == "__main__":
