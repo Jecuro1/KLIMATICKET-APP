@@ -23,7 +23,9 @@ echo "$*" >> "$STUB_LOG"
 case "$*" in
   "simctl list devices available -j") printf '%s' "$STUB_DEVICES" ;;
   "simctl shutdown "*|"simctl terminate "*|"simctl privacy "*) exit 149 ;;   # not running, or not needed: no reason to stop
-  *" screenshot "*) echo png > "${@: -1}" ;;
+  *" screenshot "*)   # the first $STUB_EMPTY pictures show the launch screen
+    count=$(grep -c " screenshot " "$STUB_LOG")
+    if [ "$count" -le "${STUB_EMPTY:-0}" ]; then head -c 75000 /dev/zero > "${@: -1}"; else head -c 400000 /dev/zero > "${@: -1}"; fi ;;
 esac
 """
 SIPS = """#!/usr/bin/env bash
@@ -52,9 +54,9 @@ class StoreScreenshotsTests(unittest.TestCase):
                 f.write(text)
             os.chmod(path, 0o755)
 
-    def run_script(self, height="2622"):
-        env = dict(os.environ, PATH=self.folder + os.pathsep + os.environ["PATH"], STUB_LOG=self.log, STUB_HEIGHT=height,
-                   STUB_DEVICES=json.dumps(DEVICES), WARM_UP="0", SHOT_DELAY="0", MAP_TILE_DELAY="0")
+    def run_script(self, height="2622", empty=0):
+        env = dict(os.environ, PATH=self.folder + os.pathsep + os.environ["PATH"], STUB_LOG=self.log, STUB_HEIGHT=height, STUB_EMPTY=str(empty),
+                   STUB_DEVICES=json.dumps(DEVICES), WARM_UP="0", SHOT_DELAY="0", MAP_TILE_DELAY="0", EMPTY_DELAY="0")
         return subprocess.run(["bash", SCRIPT, os.path.join(self.folder, "Probe.app"), os.path.join(self.folder, "out")],
                               env=env, capture_output=True, text=True)
 
@@ -69,10 +71,34 @@ class StoreScreenshotsTests(unittest.TestCase):
         shots = ["dashboard"] + [scene for scene, _ in scenes()]   # the first launch only warms up
         self.assertEqual(launched, [("PRO", scene) for scene in shots] + [("MAX", scene) for scene in shots])
 
+    def test_the_status_bar_gets_values_that_simctl_knows(self):
+        """`simctl status_bar` ends the run at a word it does not know, half an hour after the start."""
+        known = {"time": r"9:41", "dataNetwork": r"wifi|lte|5g", "wifiMode": r"searching|failed|active", "wifiBars": r"[0-3]",
+                 "cellularMode": r"notSupported|searching|failed|active", "cellularBars": r"[0-4]",
+                 "batteryState": r"charging|charged|discharging", "batteryLevel": r"\d\d?|100"}
+        self.run_script()
+        with open(self.log, encoding="utf-8") as f:
+            options = re.search(r"^simctl status_bar PRO override (.*)$", f.read(), re.M).group(1).split()
+        self.assertEqual(sorted(options[::2]), sorted("--" + name for name in known))
+        for name, value in zip(options[::2], options[1::2]):
+            self.assertRegex(value, rf"^(?:{known[name[2:]]})$", name)
+
     def test_a_wrong_size_stops(self):
         result = self.run_script(height="2556")
         self.assertEqual(result.returncode, 1)
         self.assertIn("01-uebersicht.jpg hat 1206x2556, App Store Connect will 1206x2622", result.stdout)
+
+    def test_the_launch_screen_is_no_picture(self):
+        """A slow Mac: the app has drawn nothing yet when the picture is taken."""
+        result = self.run_script(empty=2)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with open(self.log, encoding="utf-8") as f:
+            shots = re.findall(r"^simctl io PRO screenshot ", f.read(), re.M)
+        self.assertEqual(len(shots), len(scenes()) + 3, "twice nothing, then the first picture twice")
+        os.remove(self.log)
+        result = self.run_script(empty=99)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("iphone-6.3/01-uebersicht.jpg: die App zeigt die Ansicht „dashboard“ nicht an", result.stdout)
 
     def test_the_scenes_exist_and_may_be_shown(self):
         """The app shows the Übersicht for a scene that it does not know, so a renamed one would go unnoticed."""

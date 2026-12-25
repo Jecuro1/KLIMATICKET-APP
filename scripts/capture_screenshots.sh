@@ -6,6 +6,8 @@ UDID="$1"; APP="$2"; OUT="$3"
 BUNDLE_ID="${BUNDLE_ID:-com.knitelarlberg.klimabilanz}"
 SCREENS="${SCREENS:-onboarding dashboard trips addTrip tripDetail stats ticket achievements settings update widgets}"
 mkdir -p "$OUT"
+# GitHub's Intel Mac (macos-26-intel) needs 4 to 14 seconds until the first screen is there, not 1 to 3.
+SLOW=1; if [ "$(uname -m)" = "x86_64" ]; then SLOW=3; fi
 
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b
@@ -17,7 +19,7 @@ xcrun simctl privacy "$UDID" grant location "$BUNDLE_ID" 2>/dev/null || true
 # Austrian time zone for the app; warm-up launch so first-boot system banners are gone before capturing.
 export SIMCTL_CHILD_TZ="Europe/Vienna"
 xcrun simctl launch "$UDID" "$BUNDLE_ID" -KBScreenshot dashboard -KBDemo YES >/dev/null 2>&1 || true
-sleep 25
+sleep $((25 * SLOW))
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
 DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data 2>/dev/null || true)
 TRACE="$DATA/Documents/launch-trace.txt"
@@ -41,14 +43,14 @@ for APPEARANCE in light dark; do
   for SCREEN in $SCREENS; do
     xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
     xcrun simctl launch "$UDID" "$BUNDLE_ID" -KBScreenshot "$SCREEN" -KBDemo YES >/dev/null
-    sleep "${SHOT_DELAY:-5}"
+    sleep "${SHOT_DELAY:-$((5 * SLOW))}"
     # MARK: stats – MapKit streams its tiles from the network; map screens get extra time so they don't capture the
     # empty beige grid (the map screens open their sheets/camera moves after ~1 s on top).
     # MARK: radarall – the radar scenes stream MapKit tiles too and ask their radar tiles one second apart.
-    case "$SCREEN" in map*|radar*) sleep "${MAP_TILE_DELAY:-6}" ;; esac
+    case "$SCREEN" in map*|radar*) sleep "${MAP_TILE_DELAY:-$((6 * SLOW))}" ;; esac
     # MARK: stops – the complete place index (40,000 stops) builds in the background of a debug simulator build in ~5–9 s.
-    case "$SCREEN" in stationSearch*|stopDetail*) sleep "${PLACES_DELAY:-10}" ;; esac
-    case "$SCREEN" in stopDetail*) sleep "${MAP_TILE_DELAY:-6}" ;; esac
+    case "$SCREEN" in stationSearch*|stopDetail*) sleep "${PLACES_DELAY:-$((10 * SLOW))}" ;; esac
+    case "$SCREEN" in stopDetail*) sleep "${MAP_TILE_DELAY:-$((6 * SLOW))}" ;; esac
     xcrun simctl io "$UDID" screenshot --type=png "$OUT/${APPEARANCE}-${SCREEN}.png" >/dev/null 2>&1
     echo "captured $APPEARANCE-$SCREEN"
     sample_if_stuck "${APPEARANCE}-${SCREEN}"

@@ -19,8 +19,14 @@ SCENES="${SCENES:-dashboard=uebersicht addTrip=fahrt-erfassen stats=statistik tr
 # GitHub's Intel Mac (macos-26-intel) is slower: more time until a screen is complete.
 SLOW=1; if [ "$(uname -m)" = "x86_64" ]; then SLOW=3; fi
 
+picture() {   # <simulator> <file.png>; false while the app still shows its launch screen: one colour, 75 kB (a screen has 300 kB and more)
+  rm -f "$2"
+  xcrun simctl io "$1" screenshot --type=png --mask=ignored "$2" >/dev/null 2>&1 || return 1
+  [ "$(wc -c < "$2")" -gt 150000 ]
+}
+
 shoot() {   # <folder> <simulator> <width> <height>
-  local folder="$1" name="$2" width="$3" height="$4" udid number=0 entry scene file size
+  local folder="$1" name="$2" width="$3" height="$4" udid number=0 entry scene file size tries
   udid=$(KB_SIM_NAME="$name" python3 scripts/pick_simulator.py)
   mkdir -p "$OUT/$folder"
   xcrun simctl bootstatus "$udid" -b >/dev/null   # -b starts it first
@@ -31,7 +37,7 @@ shoot() {   # <folder> <simulator> <width> <height>
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl ui "$udid" appearance light
   xcrun simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
-    --cellularMode active --cellularBars 4 --batteryState discharged --batteryLevel 100
+    --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
   xcrun simctl install "$udid" "$APP"
   xcrun simctl privacy "$udid" grant location "$BUNDLE_ID" 2>/dev/null || true
   export SIMCTL_CHILD_TZ="Europe/Vienna"
@@ -46,7 +52,17 @@ shoot() {   # <folder> <simulator> <width> <height>
     xcrun simctl launch "$udid" "$BUNDLE_ID" -KBScreenshot "$scene" -KBDemo YES >/dev/null
     sleep "${SHOT_DELAY:-$((8 * SLOW))}"
     case "$scene" in map*|tripDetail*|stopDetail*) sleep "${MAP_TILE_DELAY:-$((6 * SLOW))}" ;; esac   # map tiles come over the network
-    xcrun simctl io "$udid" screenshot --type=png --mask=ignored build/store-shot.png >/dev/null 2>&1
+    tries=0
+    until picture "$udid" build/store-shot.png; do
+      tries=$((tries + 1))
+      if [ "$tries" -gt 4 ]; then
+        echo "::error title=Leeres Bild::$folder/$(basename "$file"): die App zeigt die Ansicht „$scene“ nicht an"
+        exit 1
+      fi
+      sleep "${EMPTY_DELAY:-20}"
+    done
+    # It was late: once more, when everything has moved into place.
+    if [ "$tries" -gt 0 ]; then sleep "${EMPTY_DELAY:-20}"; picture "$udid" build/store-shot.png; fi
     sips -s format jpeg -s formatOptions 95 build/store-shot.png --out "$file" >/dev/null
     size="$(sips -g pixelWidth -g pixelHeight "$file" | awk '/pixel/ {print $2}' | paste -sd x -)"
     if [ "$size" != "${width}x${height}" ]; then
