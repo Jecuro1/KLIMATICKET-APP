@@ -1,3 +1,4 @@
+#if !NOACCOUNTS   // docs/APP_STORE_PLAN.md, T4: no sign-in at all
 import SwiftUI
 import AuthenticationServices
 import KlimaCloud
@@ -186,3 +187,4 @@ struct AuthButtonStack: View {
         .accessibilityValue(isBusy ? "Anmeldung läuft" : "")
     }
 }
+#endif

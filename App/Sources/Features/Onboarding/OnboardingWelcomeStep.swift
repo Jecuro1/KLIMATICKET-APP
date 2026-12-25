@@ -25,11 +25,18 @@ struct OnbWelcomeStep: View {
     /// in-memory store takes a moment on the main thread, so it runs after the first frame and before any entrance
     /// animation starts (nothing stutters); later visits and screenshots have them at once.
     @State private var figures: OnbDemoFigures?
+    #if !NOACCOUNTS
     /// Decided once: an account (Apple, Google, Microsoft) shows "Weiter"; a local profile ("Ohne Konto fortfahren"
     /// earlier) still gets the sign-in buttons when the user comes back to this page.
     @State private var hasAccountOnAppear: Bool?
+    #endif
     @State private var legalDocument: OnbLegalDocument?
     @State private var isConfirmingDemo = false
+    #if NOACCOUNTS
+    /// „Sicherung laden“: the file picker, then the same preview as in Daten & Sicherung.
+    @State private var isPickingBackup = false
+    @State private var backupPreview: DataHubRestorePreview?
+    #endif
 
     init(model: OnboardingModel, animatesEntrance: Bool, onContinue: @escaping () -> Void) {
         self.model = model
@@ -39,6 +46,9 @@ struct OnbWelcomeStep: View {
                                                                : OnbDemoFigures.cachedFigures)
     }
 
+    #if NOACCOUNTS
+    private var canSignIn: Bool { false }
+    #else
     /// Google and Microsoft need the server, Apple either the server or a signed build – like the buttons (AuthButtonStack).
     private var canSignIn: Bool { app.auth.isCloudAvailable || AppConfig.supportsNativeAppleSignIn }
 
@@ -46,6 +56,7 @@ struct OnbWelcomeStep: View {
         guard app.auth.isSignedIn, let profile = app.auth.profile else { return false }
         return profile.provider != .local
     }
+    #endif
 
     var body: some View {
         Group {
@@ -68,13 +79,19 @@ struct OnbWelcomeStep: View {
             try? await Task.sleep(for: .milliseconds(60))   // let the sky's first frame reach the screen
             figures = OnbDemoFigures.current(catalog: model.app.catalog)
         }
+        #if !NOACCOUNTS
         .onAppear {
             if hasAccountOnAppear == nil { hasAccountOnAppear = hasAccount }
         }
+        #endif
         .preference(key: OnbCoveredKey.self, value: isCovered)
         .sheet(item: $legalDocument) { document in
             OnbLegalSheet(document: document)
         }
+        #if NOACCOUNTS
+        .fileImporter(isPresented: $isPickingBackup, allowedContentTypes: [.json]) { result in openBackup(result) }
+        .sheet(item: $backupPreview) { DataHubRestoreSheet(preview: $0) }
+        #endif
         .confirmationDialog("Demo ansehen?", isPresented: $isConfirmingDemo, titleVisibility: .visible) {
             Button("Beispieljahr laden") { loadDemo() }
             Button("Abbrechen", role: .cancel) {}
@@ -85,6 +102,9 @@ struct OnbWelcomeStep: View {
 
     /// The legal text or the preview of a backup is up.
     private var isCovered: Bool {
+        #if NOACCOUNTS
+        if backupPreview != nil { return true }
+        #endif
         return legalDocument != nil
     }
 
@@ -179,7 +199,11 @@ struct OnbWelcomeStep: View {
                 }
             }
             .buttonStyle(.primary)
+            #if NOACCOUNTS
+            tertiaryRow(restoreButton)
+            #else
             demoButton
+            #endif
         }
     }
 
@@ -201,12 +225,52 @@ struct OnbWelcomeStep: View {
         }
     }
 
+    #if NOACCOUNTS
+    /// Without accounts a backup is the way to a new iPhone, and it has to come before the setup: a ticket created first would stand next
+    /// to the restored one. With the first restored ticket RootView closes the onboarding by itself.
+    private var restoreButton: some View {
+        Button { isPickingBackup = true } label: {
+            Label {
+                Text("Sicherung laden")
+            } icon: {
+                Image(systemName: "arrow.down.doc.fill")
+                    .symbolRenderingMode(.hierarchical)
+            }
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(Theme.textSecondary)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.pressable)
+        .accessibilityHint("Holt Tickets und Fahrten aus einer Sicherungsdatei von KlimaBilanz")
+    }
+
+    private func openBackup(_ result: Result<URL, any Error>) {
+        guard case .success(let url) = result else {
+            app.showToast("exclamationmark.triangle.fill", "Import abgebrochen", "Die Datei konnte nicht geöffnet werden.")
+            return
+        }
+        Task {
+            switch await DataHubRestore.preview(url: url, title: url.lastPathComponent, container: context.container) {
+            case .success(let made): backupPreview = made
+            case .failure(let failure):
+                app.showToast("exclamationmark.triangle.fill", "Nicht wiederherstellbar", failure.message, haptic: .warning)
+            }
+        }
+    }
+    #endif
+
     private func startLocally() {
+        #if !NOACCOUNTS
         // Back on this page after a first start: the local profile stays (no second one).
         if !app.auth.isSignedIn { app.auth.continueWithoutAccount() }
+        #endif
         onContinue()
     }
 
+    #if NOACCOUNTS
+    private var authArea: some View { startArea }
+    #else
     @ViewBuilder
     private var authArea: some View {
         if hasAccountOnAppear ?? hasAccount {
@@ -250,6 +314,7 @@ struct OnbWelcomeStep: View {
         }
         .buttonStyle(.pressable)
     }
+    #endif
 
     private var demoButton: some View {
         Button {
@@ -285,9 +350,11 @@ struct OnbWelcomeStep: View {
 
     /// Whoever cannot sign in accepts by using the app.
     private var legalText: Text {
+        #if !NOACCOUNTS
         if canSignIn {
             return Text("Mit der Anmeldung akzeptierst du die [Nutzungsbedingungen](klimabilanz-legal://terms) und die [Datenschutzerklärung](klimabilanz-legal://privacy).")
         }
+        #endif
         return Text("Mit der Nutzung akzeptierst du die [Nutzungsbedingungen](klimabilanz-legal://terms) und die [Datenschutzerklärung](klimabilanz-legal://privacy).")
     }
 

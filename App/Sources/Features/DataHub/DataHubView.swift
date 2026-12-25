@@ -28,7 +28,9 @@ struct DataHubView: View {
     private var syncsToAccount: Bool { app.syncsToAccount }
 
     private var privacyNote: String {
+        #if !NOACCOUNTS
         if syncsToAccount { return DataHubText.privacySynced }
+        #endif
         return DataHubText.privacy
     }
 

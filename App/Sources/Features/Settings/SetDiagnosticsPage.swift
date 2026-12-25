@@ -269,7 +269,11 @@ struct SetDiagnosticsPage: View {
 
     // MARK: Share & settings
 
+    #if NOACCOUNTS
+    private static let leftOut = "keine Strecken und keine Namen"
+    #else
     private static let leftOut = "keine Strecken, Namen oder Kontodaten"
+    #endif
 
     private var shareSection: some View {
         Section {

@@ -1,3 +1,4 @@
+#if !NOACCOUNTS   // docs/APP_STORE_PLAN.md, T4: part of SyncService
 import Foundation
 import SwiftData
 
@@ -28,3 +29,4 @@ enum SyncJourneyBackfill {
         try context.fetch(FetchDescriptor<FavoriteRouteEntity>(predicate: #Predicate { $0.legsRaw != "" && $0.updatedAt <= since }))
     }
 }
+#endif

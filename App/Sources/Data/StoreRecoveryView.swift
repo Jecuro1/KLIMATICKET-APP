@@ -45,7 +45,11 @@ struct StoreRecoveryView: View {
 
     private static var startFreshMessage: String {
         let keeps = "Die bisherigen Daten werden nicht gelöscht, sondern als Kopie auf diesem iPhone aufbewahrt."
+        #if NOACCOUNTS
+        return keeps
+        #else
         return keeps + " Mit einem KlimaBilanz-Konto werden deine Tickets und Fahrten danach neu aus der Cloud geladen."
+        #endif
     }
 
     // MARK: Phases

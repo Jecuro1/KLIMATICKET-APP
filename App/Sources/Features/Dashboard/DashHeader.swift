@@ -147,8 +147,14 @@ struct DashAvatarButton: View {
         .accessibilityHint(hint)
     }
 
+    #if NOACCOUNTS
+    /// Without a name the button is what it opens: Einstellungen.
+    private static let placeholder = "gearshape.fill"
+    private var hint: String { "Bewertung, Darstellung und Daten" }
+    #else
     private static let placeholder = "person.fill"
     private var hint: String { isSignedIn ? "Angemeldet – Konto, Bewertung und Daten" : "Konto, Bewertung und Daten" }
+    #endif
 
     /// "Lena Hofer" → "LH" (first letters of the first two name parts).
     static func initials(from name: String) -> String? {

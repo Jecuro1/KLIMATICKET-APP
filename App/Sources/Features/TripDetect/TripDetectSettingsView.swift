@@ -199,7 +199,11 @@ struct TripDetectSettingsView: View {
         }
     }
 
+    #if NOACCOUNTS
+    private static let neverShared = "exportiert"
+    #else
     private static let neverShared = "exportiert oder synchronisiert"
+    #endif
 
     private func dataSection(_ state: TripDetectSettingsState) -> some View {
         Section {

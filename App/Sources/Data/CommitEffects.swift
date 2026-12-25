@@ -20,8 +20,10 @@ enum CommitEffects {
 
     private static var widgetTarget: Target?
     private static var widgetTask: Task<Void, Never>?
+    #if !NOACCOUNTS
     private static var syncTarget: Target?
     private static var syncTask: Task<Void, Never>?
+    #endif
     private static var retryTarget: Target?
     private static var retryTask: Task<Void, Never>?
     private static var lifecycleObserver: NSObjectProtocol?
@@ -58,6 +60,9 @@ enum CommitEffects {
 
     // MARK: Sync
 
+    #if NOACCOUNTS
+    static func scheduleSync(context: ModelContext, app: AppState) {}   // nothing to sync with
+    #else
     static func scheduleSync(context: ModelContext, app: AppState) {
         observeLifecycle()
         syncTarget = Target(context: context, app: app)
@@ -80,6 +85,7 @@ enum CommitEffects {
             Repository(context: target.context, app: target.app).refreshWidgets()   // no-op when nothing changed
         }
     }
+    #endif
 
     // MARK: Failed saves
 
@@ -131,6 +137,7 @@ enum CommitEffects {
             widgetTask?.cancel()
             runWidgetRefresh()
         }
+        #if !NOACCOUNTS
         if syncTarget != nil {
             syncTask?.cancel()
             // The app is on its way to the background: ask iOS for the time to finish this pass (a just-saved trip
@@ -141,6 +148,7 @@ enum CommitEffects {
                 assertion.end()
             }
         }
+        #endif
     }
 
     private static func observeLifecycle() {
@@ -153,6 +161,7 @@ enum CommitEffects {
     }
 }
 
+#if !NOACCOUNTS
 /// A UIKit background-task assertion that ends once – when the work is done or when iOS's time runs out.
 @MainActor
 private final class BackgroundAssertion {
@@ -170,3 +179,4 @@ private final class BackgroundAssertion {
         id = .invalid
     }
 }
+#endif

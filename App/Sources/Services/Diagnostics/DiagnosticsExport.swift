@@ -105,7 +105,11 @@ enum DiagnosticsExport {
             "bundleID": Bundle.main.bundleIdentifier ?? "?",
             "launchMode": LaunchMode.isPerf ? "perf" : (LaunchMode.isScreenshot ? "screenshot" : "standard"),
         ]
+        #if NOACCOUNTS
+        let account: [String: String] = [:]
+        #else
         let account = ["cloudSignedIn": "\(app.auth.isSignedIn)"]
+        #endif
         let settings: [String: String] = [
             "appearance": app.settings.appearance.rawValue,
             "haptics": "\(app.settings.hapticsEnabled)",

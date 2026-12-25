@@ -149,8 +149,10 @@ struct SetDataSection: View {
             isDeleting = false
             app.isShowingSettings = false
             guard ok else {
+                #if !NOACCOUNTS   // without a cloud there is nothing that could be left
                 app.showToast("icloud.slash", "Auf diesem iPhone gelöscht", "Die Cloud wird beim nächsten Sync bereinigt",
                               haptic: .warning)
+                #endif
                 return
             }
             app.showToast("trash.fill", "Alle Daten gelöscht", "Bereit für dein nächstes Ticket")

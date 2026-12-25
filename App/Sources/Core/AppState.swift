@@ -84,8 +84,10 @@ final class AppState {
     var relations: RelationPriceTable { relationsHolder.current }
     private(set) var catalog: TariffCatalog
     let settings: AppSettings
+    #if !NOACCOUNTS   // the rest of the app asks through AppFlavor.swift
     let auth: AuthService
     let sync: SyncService
+    #endif
     /// Every local row is being replaced or deleted (RootView shows a placeholder).
     let replacement = LocalDataReplacement()
     #if !APPSTORE   // the rest of the app asks through AppFlavor.swift
@@ -130,8 +132,10 @@ final class AppState {
         self.tariffs = tariffs
         let initialCatalog = tariffs.currentCatalog()
         self.catalog = initialCatalog
+        #if !NOACCOUNTS
         self.auth = AuthService(config: AppConfig.shared)
         self.sync = SyncService(config: AppConfig.shared, replacement: replacement)
+        #endif
         #if !APPSTORE
         self.updates = UpdateService(config: AppConfig.shared)
         #endif

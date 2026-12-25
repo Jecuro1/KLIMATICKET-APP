@@ -1,3 +1,4 @@
+#if !NOACCOUNTS   // docs/APP_STORE_PLAN.md, T4: without accounts SetHolderSection is the first card
 import SwiftUI
 import SwiftData
 import KlimaCore
@@ -624,4 +625,5 @@ private struct SetCloudSetupPage: View {
         .accessibilityValue(step.detail)
     }
 }
+#endif
 #endif

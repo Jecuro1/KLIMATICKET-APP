@@ -13,7 +13,11 @@ struct CalendarExplainSheet: View {
     /// What iOS already allows: the line under the button says whether iOS will ask at all.
     var access: CalendarAccess = .notDetermined
 
+    #if NOACCOUNTS
+    private static let staysHere = "Nichts davon geht an einen Server, in eine KI oder in eine Statistik."
+    #else
     private static let staysHere = "Nichts davon geht an einen Server, in eine KI, in eine Statistik oder in die Cloud-Synchronisierung."
+    #endif
 
     var body: some View {
         VStack(spacing: 0) {

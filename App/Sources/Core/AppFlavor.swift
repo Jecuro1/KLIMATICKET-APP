@@ -18,8 +18,14 @@ enum AppFlavor {
     private static let storePart = FeatureBuild.full
     #endif
 
+    #if NOACCOUNTS
+    private static let accountPart = FeatureBuild(recipients: [.cloud])
+    /// „Willkommen zurück – Deine Daten wurden geladen“: from the account, or simply from this iPhone.
+    static let dataLoadedSymbol = "checkmark.circle.fill"
+    #else
     private static let accountPart = FeatureBuild.full
     static let dataLoadedSymbol = "checkmark.icloud.fill"
+    #endif
 }
 
 // MARK: - Updates
@@ -46,6 +52,12 @@ extension AppState {
 
 /// Sign-in and sync as the rest of the app sees them.
 extension AppState {
+    #if NOACCOUNTS
+    var isAccountLoaded: Bool { true }
+    var hasCloud: Bool { false }
+    var isSignedIn: Bool { false }
+    var syncsToAccount: Bool { false }
+    #else
     /// The stored profile has been read (`AuthService.isLoaded`).
     var isAccountLoaded: Bool { auth.isLoaded }
     /// The build has a server to sign in to.
@@ -53,4 +65,5 @@ extension AppState {
     var isSignedIn: Bool { auth.isSignedIn }
     /// The rows of this iPhone are synced with a cloud account.
     var syncsToAccount: Bool { (auth.profile?.isCloud ?? false) && auth.isCloudAvailable }
+    #endif
 }

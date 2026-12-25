@@ -32,8 +32,13 @@ enum Copy {
     KlimaBilanz ist ein unabhängiges Projekt und steht in keiner Verbindung zur One Mobility GmbH, zur ÖBB oder zu Verkehrsverbünden. „KlimaTicket“ ist eine Marke der jeweiligen Inhaber:innen. Alle Preise und Schätzungen ohne Gewähr – maßgeblich sind die offiziellen Tarife.
     """
 
+    #if NOACCOUNTS
+    private static let privacyData = "Deine Daten gehören dir. KlimaBilanz kommt ohne Konto aus: Alle Fahrten bleiben auf deinem iPhone. Kein Tracking und keine Werbung."
+    private static let privacyCopies = "nur auf dem Gerät, nicht im Export und nicht im iOS-Backup"
+    #else
     private static let privacyData = "Deine Daten gehören dir. Ohne Konto bleiben alle Fahrten ausschließlich auf deinem iPhone. Mit Konto werden sie verschlüsselt (TLS) in deine persönliche Cloud-Datenbank synchronisiert, auf die nur du Zugriff hast. Es gibt kein Tracking, keine Werbung und keine Weitergabe an Dritte."
     private static let privacyCopies = "nur auf dem Gerät, nicht im Export, nicht in der Cloud und nicht im iOS-Backup"
+    #endif
 
     static let privacy = """
     \(privacyData)

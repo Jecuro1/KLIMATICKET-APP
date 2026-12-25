@@ -123,7 +123,11 @@ struct DataHubRestoreSheet: View {
         .reveal(order: 1)
     }
 
+    #if NOACCOUNTS
+    private static let settingsNote = "Gilt ab dem nächsten Start der App. Die Live-Daten-Zustimmung bleibt, wie sie auf diesem iPhone ist."
+    #else
     private static let settingsNote = "Gilt ab dem nächsten Start der App. Anmeldung und Live-Daten-Zustimmung bleiben, wie sie auf diesem iPhone sind."
+    #endif
 
     private var settingsCard: some View {
         GlassCard(padding: Theme.Spacing.m) {

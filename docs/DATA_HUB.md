@@ -151,6 +151,11 @@ Die Kopien, die `StoreLoader` selbst anlegt (vor einem App-Update, wenn das Öff
    versprochen hat („12 neue Fahrten, 3 geänderte · 1 Ticket“), nicht mehr jede geänderte Zeile samt Löschungen („95 Fahrten, 1 Tickets
    … importiert“). „Aus Sicherung wiederherstellen“ meldet, was danach auf dem iPhone ist.
 
+**Beim ersten Start** (nur in der App-Store-Variante ohne Konten, docs/APP_STORE_PLAN.md, T4) führt „Sicherung laden“ auf der
+Willkommensseite in dieselbe Vorschau: So kommen die Daten auf ein neues iPhone, bevor die Einrichtung ein zweites Ticket anlegt. Auf
+einem leeren iPhone ist „Auch Einstellungen übernehmen“ schon an, und der Satz zur Sicherung davor fehlt – es gibt nichts zu sichern.
+Mit dem ersten Ticket ist die Einrichtung erledigt.
+
 **Mit KlimaBilanz-Konto (nicht geprüft):** nach „Alle Daten löschen“ liegen in der Cloud Löschungen, die neuer sind als jede ältere
 Sicherung. Wer danach wiederherstellt, dem kann die nächste Synchronisierung die wiederhergestellten Zeilen nach derselben Regel
 (neuer gewinnt) wieder entfernen. Ohne Konto betrifft das niemanden.

@@ -277,3 +277,21 @@ Nicht in Funktionen, weil sie keinen eigenen Zustand haben und nichts senden: Ze
 Feel, Fragen an KlimaBilanz (Siri liest Tagessummen auf dem iPhone), Jahresrückblick, Was wäre wenn?. Die Teile des Zug-Radars
 (Bus/Bim/U-Bahn, Spuren, Meine Fahrzeuge, Zeitreise, Cockpit, Pünktlichkeit) stehen in der Zeile „Zug-Radar“ und ihrem „Was wird
 gesendet?“; der Anschluss-Wächter in „Fahrplan & Echtzeit“.
+
+## 15. App-Store-Varianten (25.12.2026)
+
+Eine Variante für den App Store lässt Teile der App beim Übersetzen weg (docs/APP_STORE_PLAN.md §1). Funktionen und der
+Datenschutz-Überblick reden nur von dem, was da ist: `FeatureBuild` (KlimaCore, Linux-Tests `FeatureBuildTests`) hält, welche
+Funktionen, Dienste und Empfänger fehlen, die App sagt es einmal in `AppFlavor.features`, und `FeatureContext.build` reicht es an
+jede Regel weiter. Eine fehlende Funktion ist aus, steht in keiner Gruppe, zählt nicht im Mosaik und in „19 von 19 an“, und mit ihr
+fehlt alles, was von ihr abhängt (`dependencies`). Fehlt ein Empfänger, verschwinden seine Karte und seine Zeile in „Was wird gesendet?“.
+
+| Bedingung | weg | Texte, die sich ändern |
+|---|---|---|
+| `APPSTORE` | „Offizielle Logos & Wappen“, der Dienst „Update-Prüfung“ | Offline-Modus: stoppt „die Live-Konfiguration“ statt auch die Update-Prüfung; GitHub: „Tarife und Live-Konfiguration automatisch“; „Automatisch prüfen“ (Tarife) liegt unter Preisberechnung statt unter Updates |
+| `NOACCOUNTS` | der Empfänger „KlimaBilanz-Server (Cloudflare)“ mit „Konto & Sync“ und „Server-Einstellungen“ | „Der Tarif-Download zählt nicht mit.“ statt „Sync, Updates und Logo-Pakete …“ |
+
+Alles zu Live-Daten ist in der Variante `intern` Wort für Wort dasselbe (`testAMissingFeatureIsListedAndCountedNowhere`). Für die Variante
+ohne Live-Daten genügt `FeatureBuild(withoutFeatures: [.liveTimetable, .livePrices], services: [.liveConfig], recipients: [.oebbTimetable,
+.oebbShop, .vao])`: Radar, Züge suchen, Störungen, Live-Mitteilungen und Aussteige-Wecker fallen dann von selbst weg, `offlineStops` ist
+leer (die Karte Offline-Modus und der Live-Zähler gehören dann ausgeblendet).

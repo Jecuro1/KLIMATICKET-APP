@@ -313,7 +313,11 @@ struct AutoRulesView: View {
         }
     }
 
+    #if NOACCOUNTS
+    private static let notSynced = ""
+    #else
     private static let notSynced = " Nichts davon wird synchronisiert."
+    #endif
 
     private var logSubtitle: String {
         guard let last = store.log.entries.first else { return "Noch nichts – hier steht, was zuletzt passiert ist" }

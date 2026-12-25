@@ -29,7 +29,11 @@ struct SettingsView: View {
     var body: some View {
         ScrollViewReader { proxy in
             List {
+                #if NOACCOUNTS
+                SetHolderSection(screenHeader: SetScreenHeader(kicker: "App & Daten", title: "Einstellungen", condense: condense))
+                #else
                 SetAccountSection(screenHeader: SetScreenHeader(kicker: headerKicker, title: "Einstellungen", condense: condense))
+                #endif
                 SetFeaturesSection() // MARK: funktionen – „Funktionen“: jeder Schalter, Offline-Modus, Datenschutz (docs/FUNCTIONS_HUB.md)
                 SetFareSection()
                 SetLiveDataSection() // MARK: planner
@@ -49,7 +53,9 @@ struct SettingsView: View {
                 #endif
                 SetDataSection()
                 SetAboutSection()
+                #if !NOACCOUNTS
                 SetSignOutSection()
+                #endif
                 SetBrandFooterSection()
             }
             .listStyle(.insetGrouped)
@@ -109,9 +115,11 @@ struct SettingsView: View {
         proxy.scrollTo(target.anchor, anchor: target.position)
     }
 
+    #if !NOACCOUNTS
     /// What the screen holds, like the informational eyebrows of the other screens ("TICKETJAHR 2026/27").
     /// A greeting would only repeat the name shown on the profile card right below.
     private var headerKicker: String { "Konto, App & Daten" }
+    #endif
 }
 
 /// Einstellungen as the dashboard's sheet: its own NavigationStack with the toast mirrored above it. RootView's global

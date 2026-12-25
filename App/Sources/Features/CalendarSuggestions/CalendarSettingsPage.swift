@@ -164,7 +164,11 @@ struct CalendarSettingsPage: View {
 
     // MARK: Privacy
 
+    #if NOACCOUNTS
+    private static let staysHere = "Kein Server, keine KI, keine Statistik."
+    #else
     private static let staysHere = "Kein Server, keine KI, keine Statistik, keine Synchronisierung."
+    #endif
 
     private var privacySection: some View {
         Section {

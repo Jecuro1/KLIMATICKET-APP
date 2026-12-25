@@ -1,3 +1,4 @@
+#if !NOACCOUNTS   // docs/APP_STORE_PLAN.md, T4: no sign-in at all
 import Foundation
 import SwiftUI
 import UIKit
@@ -510,3 +511,4 @@ final class AuthService {
         coordinator?.saveIfNeeded()
     }
 }
+#endif

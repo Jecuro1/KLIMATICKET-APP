@@ -3,6 +3,7 @@ import SwiftData
 import KlimaCore
 import KlimaCloud
 
+#if !NOACCOUNTS   // docs/APP_STORE_PLAN.md, T4. The row mappings at the end stay: backups use the same rows
 /// Two-way cloud sync with the KlimaBilanz Cloudflare Worker + D1 (contract: docs/CLOUDFLARE_BACKEND.md §3.5–3.8).
 ///
 /// • Push: rows whose `updatedAt` is newer than the last successful push of this account (device clock compared with
@@ -451,6 +452,7 @@ final class SyncService {
         CloudError.userMessage(for: error)
     }
 }
+#endif
 
 // MARK: - DTO ↔ SwiftData entities (the DTOs live in KlimaCloud)
 

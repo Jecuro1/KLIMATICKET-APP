@@ -1,3 +1,4 @@
+#if !NOACCOUNTS   // the logos of the sign-in buttons
 import SwiftUI
 
 /// Google "G" drawn with vector arcs (brand colours), for the sign-in button.
@@ -49,3 +50,4 @@ struct MicrosoftLogo: View {
         .accessibilityHidden(true)
     }
 }
+#endif

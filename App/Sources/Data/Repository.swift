@@ -327,6 +327,7 @@ struct Repository {
     /// (the tombstones stay hidden on the device and the next sync uploads them).
     @discardableResult
     func deleteAllDataEverywhere() async -> Bool {
+        #if !NOACCOUNTS
         if app.auth.isSignedIn, app.auth.isCloudAvailable {
             let ok = await app.sync.deleteAllDataEverywhere(context: context, auth: app.auth)
             deleteDeviceOnlyData()
@@ -335,6 +336,7 @@ struct Repository {
             refreshWidgets()
             return ok
         }
+        #endif
         await app.replacement.perform { deleteAllData() }
         return true
     }

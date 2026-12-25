@@ -10,7 +10,11 @@ struct TripDetectExplainView: View {
     var onEnable: () -> Void
     var onCancel: () -> Void
 
+    #if NOACCOUNTS
+    private static let notCopied = "Die Punkte stehen weder im Export noch im iOS-Backup."
+    #else
     private static let notCopied = "Die Punkte stehen nicht im Export, nicht im iOS-Backup und nicht in der Cloud-Synchronisierung."
+    #endif
 
     var body: some View {
         VStack(spacing: 0) {

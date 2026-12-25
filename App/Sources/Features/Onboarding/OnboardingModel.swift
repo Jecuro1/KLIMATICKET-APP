@@ -61,7 +61,9 @@ final class OnboardingModel {
         self.app = app
         selectedProductID = app.catalog.products.first { $0.family == .oe && $0.variant == .klassik }?.id
             ?? app.catalog.products.first { $0.family == .oe }?.id
+        #if !NOACCOUNTS
         if let name = app.auth.profile?.displayName, app.auth.profile?.provider != .local { holderName = name }
+        #endif
         if let home = app.settings.homeStationID.flatMap(app.stations.station(id:)) { homeStation = home }
         discount = app.settings.defaultDiscount
     }
@@ -256,12 +258,14 @@ final class OnboardingModel {
         Swift.swap(&homeStation, &commuteDestination)
     }
 
+    #if !NOACCOUNTS
     /// Prefills the holder name after a sign-in (Apple/Google/Microsoft deliver a real name).
     func didSignIn() {
         guard holderName.trimmingCharacters(in: .whitespaces).isEmpty,
               let profile = app.auth.profile, profile.provider != .local else { return }
         holderName = profile.displayName
     }
+    #endif
 
     // MARK: Navigation
 

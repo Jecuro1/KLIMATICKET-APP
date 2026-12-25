@@ -30,9 +30,11 @@ secret without that gate.
 - **Check on macOS, no secrets:** put `[store-build]` (variant store) or `[store-build:intern]` in the commit message, both tags for both. By
   hand, only this one job: *Actions › App-Store-Variante prüfen*, or
   `gh api -X POST repos/Jecuro1/KLIMATICKET-APP/actions/workflows/store-check.yml/dispatches -f ref=main -f 'inputs[variant]=store'`.
-  It builds Release for the device and runs `scripts/check_appstore_build.py`. A job that ends as "cancelled" without a single step found no
-  free macOS runner at GitHub ("not acquired by Runner"): start it again.
-- **When a track is done with its compile-outs:** delete its line in `PENDING` in `scripts/check_appstore_build.py`. Until then leftover
+  It builds Release for the device and runs `scripts/check_appstore_build.py`. With `-f 'inputs[screens]=onboarding,settings,settingsEnd'` it
+  also takes pictures of the variant itself, from a Debug build with the same conditions (artifact `variant-screens-<variant>`); the pictures
+  of ios.yml always show the sideload build. A job that ends as "cancelled" without a single step found no free macOS runner at GitHub ("not
+  acquired by Runner"): start it again.
+- **When a track is done with its compile-outs** (open: T3)**:** delete its line in `PENDING` in `scripts/check_appstore_build.py`. Until then leftover
   texts are warnings in CI (`--allow-pending`); without that option – the upload – they are errors. New phrase for `FORBIDDEN`: more than 15
   bytes, or the name of a type. Swift keeps shorter literals inside the machine code, where no search finds them; of the phrases planned
   below, `itms-beta`, `sidestore.io`, `ALTAppGroups` and `oebbIPH` were not in the 1.5.0 binary at all.
@@ -57,6 +59,36 @@ secret without that gate.
   `check_appstore_build.py` compares the imports of the finished binaries.
 - **Before a version with accounts or live data is submitted**, `NSPrivacyCollectedDataTypes` needs entries (list in
   `scripts/privacy_manifest.py`), and the App Privacy answers in App Store Connect have to match. `check_appstore_build.py` warns.
+
+**T2 – what `APPSTORE` takes out.** Whole files or whole types behind `#if !APPSTORE`; the rest of the app asks `App/Sources/Core/AppFlavor.swift`
+instead of carrying conditions of its own (`app.isShowingUpdate`, `app.updateManifest` …).
+- **No updater at all**, not the App Store lookup the plan below describes: `UpdateService`, `UpdateSheet`, `ManualUpdate*`, `SetUpdatesSection`,
+  the capsule and the dot on the Übersicht, `klimabilanz://update`. iOS and TestFlight install new versions by themselves; and in the
+  variant `intern` the lookup would have found the store version and sent the tester there – to a build without the live features. The
+  version stands at the end of Einstellungen; „Automatisch prüfen“ now only means the tariffs and moved to Preisberechnung.
+- **Install links:** the `itms-services` scheme sits in `App/Sources/Services/DirectInstallLink.swift`, KlimaCore only escapes the address.
+- **Logos and Wappen:** `LogoPackStore` is `NoLogos` there (every lookup answers „none“, no configuration, no download), no switch, no
+  row in Funktionen. The pictures are out too: they moved into `App/Resources/Wappen.xcassets`, and `appstore_flavor.py --build-settings`
+  passes `EXCLUDED_SOURCE_FILE_NAMES=Wappen.xcassets` (`check_appstore_build.py` looks into `Assets.car`).
+- **App Group:** only the registered group; no search in a provisioning profile or for renamed groups.
+- **CI modes:** `#if DEBUG || !APPSTORE` – a Release build of a variant has no `-KBScreenshot`, `-KBPerf`, `-KBTheme`, no `ScreenshotRouter` and no
+  frame monitor. A Debug build of a variant keeps them for its screenshots (T8). For T3 this means: the demo scenes need no `#if NOLIVE`.
+- „Cloud-Sync einrichten“ (your own server) is out; texts name no other store and no setup guide on GitHub.
+
+**T4 – what `NOACCOUNTS` takes out.** `AuthService`, `SyncService` (its class; the row mappings stay, backups use them), `AuthButtonStack`, the
+provider logos, `SetAccountSection` with „Abmelden“, the account switch in `RootView`, pull to refresh on the Übersicht (it only synced).
+`AppState` has no `auth` and no `sync` there – ask `app.hasCloud`, `app.isSignedIn`, `app.syncsToAccount`.
+- **Welcome page:** „Los geht’s“ is the primary button, „Mit der Nutzung akzeptierst du …“. Below it „Sicherung laden“ next to „Demo
+  ansehen“: without an account a backup is the way to a new iPhone – and from the sideloaded app to TestFlight –, and it has to come
+  before the setup, or the new ticket stands next to the restored one. The preview is the one of Daten & Sicherung.
+- **Einstellungen** starts with the ticket holder (`SetHolderSection`) instead of a profile.
+- **All builds, the sign-in bug:** Google and Microsoft are offered only when the build has a server. A build without one – every sideload build
+  so far – now shows „Los geht’s“ instead of two buttons that led into an error.
+- **The hub** (Funktionen, Datenschutz-Überblick) follows `AppFlavor.features` (`FeatureBuild` in KlimaCore, docs/FUNCTIONS_HUB.md §15).
+
+**For T3:** add a `livePart` to `AppFlavor.features` (the call is in docs/FUNCTIONS_HUB.md §15); then the hub, its counts and the privacy overview drop the
+live rows by themselves. Still to hide there: the Offline-Modus card (`offlineStops` is empty then) and the live counters of
+`FeaturePrivacyView`. Sentences that name the live consent next to something else: `DataHubText.privacy`, `DataHubRestoreSheet.settingsNote`.
 
 **T7 – TestFlight works.** `.github/workflows/appstore.yml`; the first build, 1.5.0 (1003), was with the internal testers on 2026-12-25,
 twenty minutes after the start, three of them after the upload.

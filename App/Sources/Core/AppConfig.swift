@@ -1,5 +1,7 @@
 import Foundation
+#if !NOACCOUNTS
 import KlimaCloud
+#endif
 
 /// Build-time configuration from `AppConfig.json` (written by CI, see scripts/write_app_config.py).
 struct AppConfig: Decodable, Sendable {
@@ -41,6 +43,7 @@ struct AppConfig: Decodable, Sendable {
         return config
     }()
 
+    #if !NOACCOUNTS
     /// The API origin: `https` only, no path, query or fragment (a trailing "/" is tolerated). nil = cloud off.
     var api: URL? {
         var raw = apiBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -52,12 +55,14 @@ struct AppConfig: Decodable, Sendable {
     }
 
     var isCloudConfigured: Bool { api != nil }
+    #endif
     var updateManifest: URL? { updateManifestURL.isEmpty ? nil : URL(string: updateManifestURL) }
     var remoteTariffs: URL? { tariffsURL.isEmpty ? nil : URL(string: tariffsURL) }
     var remoteLiveConfig: URL? { liveConfigURL.isEmpty ? nil : URL(string: liveConfigURL) }   // MARK: planner
 
     static let urlScheme = "klimabilanz"
 
+    #if !NOACCOUNTS   // docs/APP_STORE_PLAN.md, T4
     /// HTTP client of the cloud backend (nil without `apiBaseURL`). Auth and sync share one URLSession.
     var cloudClient: CloudAPIClient? {
         api.map { CloudAPIClient(baseURL: $0, transport: Self.cloudTransport, appVersion: Self.appVersion,
@@ -72,6 +77,7 @@ struct AppConfig: Decodable, Sendable {
     static var supportsNativeAppleSignIn: Bool {
         (Bundle.main.object(forInfoDictionaryKey: "KBNativeAppleSignIn") as? String)?.uppercased() == "YES"
     }
+    #endif
 
     static var appVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0" }
     static var buildNumber: Int { Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1") ?? 1 }

@@ -86,11 +86,13 @@ final class AppLaunch {
         if self.app == nil { BackupSettingsSnapshot.applyPendingIfNeeded() }   // MARK: data – a restore's settings, before the stores read them
         let app = self.app ?? makeAppState()
         self.app = app
+        #if !NOACCOUNTS
         if event == .startedFresh {
             // The rows are gone from this device: a signed-in account downloads everything again (the pull cursors
             // would otherwise only fetch changes newer than the last sync).
             app.sync.resetSyncCursor()
         }
+        #endif
     }
 }
 

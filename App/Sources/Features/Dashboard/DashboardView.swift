@@ -94,7 +94,9 @@ struct DashboardView: View {
             .defaultScrollAnchor(Self.screenshotAnchor)
             // The sun glow brightens towards the summit, capped so the verdict lines above it keep their contrast.
             .ambientBackground(.standard, glow: 0.4 + 0.4 * summary.progressClamped)
+            #if !NOACCOUNTS
             .refreshable { await refresh() }
+            #endif
         }
     }
 
@@ -153,12 +155,14 @@ struct DashboardView: View {
 
     // MARK: Helpers
 
+    #if !NOACCOUNTS
     private func refresh() async {
         await app.sync.sync(context: context, auth: app.auth)
         if case .failed(let message) = app.sync.state {
             app.showToast("exclamationmark.icloud.fill", "Synchronisierung fehlgeschlagen", message)
         }
     }
+    #endif
 
     private func ticketStatus(_ ticket: TicketEntity, summary: SavingsSummary) -> String {
         let now = Date()
@@ -220,17 +224,23 @@ private struct DashAccountHeader: View {
     }
 
     private var isSignedIn: Bool {
+        #if NOACCOUNTS
+        false
+        #else
         app.auth.profile != nil
+        #endif
     }
 
     /// Same identity as Einstellungen: the signed-in profile (demo profile in CI screenshots), else the ticket holder.
     private var avatarInitials: String? {
+        #if !NOACCOUNTS
         if let profile = app.auth.profile ?? (LaunchMode.isScreenshot ? SetDemo.profile : nil) {
             if let initials = DashAvatarButton.initials(from: profile.displayName) { return initials }
             if let initials = DashAvatarButton.initials(from: holderName) { return initials }
             if let first = profile.email?.first { return String(first).uppercased() }
             return nil
         }
+        #endif
         return DashAvatarButton.initials(from: holderName)
     }
 }

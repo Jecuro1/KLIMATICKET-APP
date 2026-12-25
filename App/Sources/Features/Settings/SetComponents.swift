@@ -313,8 +313,11 @@ enum SetFormat {
     }
 }
 
+#if !NOACCOUNTS
 /// Demo identity for CI screenshots (matches the demo ticket holder) – never used outside screenshot mode.
 enum SetDemo {
     static let profile = UserProfile(id: "screenshot-demo", displayName: "Lena Hofer", email: "lena.hofer@example.com",
                                      provider: .apple, avatarURL: nil, isCloud: false)
 }
+#endif
+
