@@ -55,8 +55,9 @@ enum AskKlimaPeriod: String, AppEnum {
 
 struct AskKlimaIntent: AppIntent {
     static let title: LocalizedStringResource = "Frag KlimaBilanz"
+    // App Store Connect refuses a build when an App Intent text names an Apple product („cannot contain 'iphone'“, ITMS-90626).
     static let description = IntentDescription(
-        "Sagt dir eine Zahl aus KlimaBilanz – Fahrten, Wert, Kilometer, CO₂ oder dein Ticket – für den Zeitraum, den du wählst. Die Antwort entsteht auf deinem iPhone aus Tagessummen, ohne Haltestellen und Orte. Was ein Kurzbefehl danach mit der Zahl macht, bestimmst du.",
+        "Sagt dir eine Zahl aus KlimaBilanz – Fahrten, Wert, Kilometer, CO₂ oder dein Ticket – für den Zeitraum, den du wählst. Die Antwort entsteht auf deinem Gerät aus Tagessummen, ohne Haltestellen und Orte. Was ein Kurzbefehl danach mit der Zahl tut, bestimmst du.",
         categoryName: "Zahlen", searchKeywords: ["Fahrten", "CO₂", "Kilometer", "Ticket", "Statistik"], resultValueName: "Antwort")
 
     // Defaults: a phrase names one of the two („Wie viele Fahrten diesen Monat“ → the period, „Wie viel CO₂ habe ich gespart“ →

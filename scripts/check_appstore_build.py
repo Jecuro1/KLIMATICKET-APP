@@ -320,6 +320,9 @@ def leftovers(found, conditions):
 
 # ---------------------------------------------------------------- compile conditions
 
+NOT_CHECKED = "Bedingungen nicht geprüft"
+
+
 def compiled_conditions(log):
     """{Swift module: the store conditions it was compiled with} from the compiler calls in an xcodebuild log."""
     found = {}
@@ -336,7 +339,7 @@ def condition_problems(log, conditions):
     problems, modules = [], compiled_conditions(log)
     for module in ("KlimaBilanz", "KlimaBilanzWidgets"):
         if module not in modules:
-            problems.append(f"{module}: kein Compiler-Aufruf im Build-Log – Bedingungen nicht geprüft")
+            problems.append(f"{module}: kein Compiler-Aufruf im Build-Log – {NOT_CHECKED}")
         elif modules[module] != set(conditions):
             problems.append(f"{module}: mit {' '.join(sorted(modules[module])) or 'keiner Bedingung'} übersetzt statt {' '.join(conditions)} "
                             "– KB_FLAVOR_CONDITIONS an xcodebuild übergeben (scripts/appstore_flavor.py --build-settings)")
@@ -350,10 +353,12 @@ def condition_problems(log, conditions):
 
 def codesign_entitlements(path):
     """The entitlements a bundle is signed with. The output stays here: it names the team."""
-    process = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", path], capture_output=True)
-    if process.returncode or not process.stdout.strip():
-        return None
-    return plistlib.loads(process.stdout)
+    for arguments in (["--entitlements", "-", "--xml"], ["--entitlements", ":-"]):   # the second one for an older codesign
+        process = subprocess.run(["codesign", "-d", *arguments, path], capture_output=True)
+        start = process.stdout.find(b"<?xml")
+        if not process.returncode and start >= 0:
+            return plistlib.loads(process.stdout[start:].rstrip(b"\0"))
+    return None
 
 
 def signature_problems(found, conditions, app_group, read=codesign_entitlements):
@@ -396,7 +401,10 @@ def check(app, conditions, version=None, build=None, signed=False, app_group=Non
         fine.append(f"Info.plist und AppConfig.json passen zur Variante ({info.get('CFBundleShortVersionString')}, Build {info.get('CFBundleVersion')})")
     if build_log is not None:
         problems = condition_problems(build_log, conditions)
-        errors += problems
+        # No compiler call in the log says nothing about the app: only the build that everything counts for stops there.
+        unchecked = [problem for problem in problems if allow_pending and problem.endswith(NOT_CHECKED)]
+        warnings += unchecked
+        errors += [problem for problem in problems if problem not in unchecked]
         if not problems:
             fine.append(f"App und Erweiterung sind mit {' '.join(conditions)} übersetzt, die Pakete ohne")
     if signed:

@@ -46,6 +46,7 @@ import os
 import plistlib
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -213,12 +214,20 @@ def make_token(key_path, key_id, issuer_id, now=None, lifetime=TOKEN_LIFETIME, o
 
 # ---------------------------------------------------------------- HTTP
 
+def open_url(request, timeout):
+    """urlopen, also with a Python that came without root certificates (macOS keeps a list of its own)."""
+    context = ssl.create_default_context()
+    if os.path.exists("/etc/ssl/cert.pem"):
+        context.load_verify_locations("/etc/ssl/cert.pem")
+    return urllib.request.urlopen(request, timeout=timeout, context=context)
+
+
 class Client:
     """Minimal JSON:API client. `opener(request, timeout)` is injectable for tests; secrets are redacted in errors."""
 
     def __init__(self, token_factory, opener=None, base=API, redact=()):
         self.token_factory = token_factory
-        self.opener = opener or urllib.request.urlopen
+        self.opener = opener or open_url
         self.base = base
         self.redact = [r for r in redact if r]
         self._token = None
