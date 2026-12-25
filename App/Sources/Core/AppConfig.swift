@@ -81,6 +81,7 @@ struct AppConfig: Decodable, Sendable {
 /// MARK: appstore – the Release build of a store variant has none of them: `#if DEBUG || !APPSTORE` also takes the scenes
 /// (`ScreenshotRouter`) and the performance runs out. A Debug build of a variant keeps them, for its own screenshots.
 enum LaunchMode {
+    #if DEBUG || !APPSTORE
     static var screenshotScreen: String? { UserDefaults.standard.string(forKey: "KBScreenshot") }
     static var useDemoData: Bool { UserDefaults.standard.bool(forKey: "KBDemo") }
 
@@ -88,6 +89,11 @@ enum LaunchMode {
     /// `-KBPerf YES`: CI performance tests (KlimaBilanzPerfTests) – the normal tab interface with in-memory demo data
     /// (`-KBPerfTrips <n>` adds n synthetic trips), no network, no sync, no permission prompts, animations on.
     static var isPerf: Bool { UserDefaults.standard.bool(forKey: "KBPerf") }
+    #else
+    static var screenshotScreen: String? { nil }
+    static var useDemoData: Bool { false }
+    static var isPerf: Bool { false }
+    #endif
     static var isScreenshot: Bool { screenshotScreen != nil }
     /// Screenshot or performance run: isolated in-memory data, no side effects.
     static var isSandboxed: Bool { isScreenshot || isPerf }

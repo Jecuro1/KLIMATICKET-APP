@@ -5,7 +5,7 @@ das Logo-Paket wartet und wie das Paket auf Cloudflare kommt.
 
 ## Was schon in der App ist
 
-- **Landeswappen** von 8 Ländern liegen im App-Bundle (`App/Resources/Assets.xcassets/Wappen`, gemeinfreie amtliche Werke). Sie erscheinen
+- **Landeswappen** von 8 Ländern liegen im App-Bundle (`App/Resources/Wappen.xcassets`, gemeinfreie amtliche Werke; nicht in den App-Store-Varianten). Sie erscheinen
   überall, wo eine Landesmarke steht (Suchzeilen, Routenkarte, Haltestellen-Detail). Niederösterreich hat kein Wappen: dort bleibt das eigene Wegzeichen.
 - **Eigene Wegzeichen** (Skipass-Badge, Region-Chip, Linienschilder) sind der Ersatz, wenn ein Logo fehlt.
 - **Download, Prüfung, Cache und Notbremsen** (`LogoPackStore`): Die App lädt das Paket erst beim ersten Bedarf (Suche mit Skigebiet, Haltestellen-Detail),

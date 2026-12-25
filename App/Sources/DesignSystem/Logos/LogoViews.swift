@@ -13,6 +13,9 @@ struct StateMarkW: View {
     let state: Bundesland
     var style: Style = .compact
 
+    #if APPSTORE
+    var body: some View { own }
+    #else
     private var logos: LogoPackStore { .shared }
 
     var body: some View {
@@ -48,6 +51,7 @@ struct StateMarkW: View {
         case .pack(let ui): Image(uiImage: ui)
         }
     }
+    #endif
 
     /// The own blaze in the state's colours.
     private var own: some View {

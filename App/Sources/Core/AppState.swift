@@ -88,7 +88,9 @@ final class AppState {
     let sync: SyncService
     /// Every local row is being replaced or deleted (RootView shows a placeholder).
     let replacement = LocalDataReplacement()
+    #if !APPSTORE   // the rest of the app asks through AppFlavor.swift
     let updates: UpdateService
+    #endif
     let tariffs: TariffService
     let notifications: NotificationService
     let detection: TripDetectionService
@@ -130,7 +132,9 @@ final class AppState {
         self.catalog = initialCatalog
         self.auth = AuthService(config: AppConfig.shared)
         self.sync = SyncService(config: AppConfig.shared, replacement: replacement)
+        #if !APPSTORE
         self.updates = UpdateService(config: AppConfig.shared)
+        #endif
         self.notifications = NotificationService()
         self.detection = TripDetectionService()
         // MARK: planner – nothing is built or requested here: the live stack is created on first use and only talks to the
@@ -208,7 +212,9 @@ final class AppState {
             defer { self.remoteRefresh = nil }
             if await self.tariffs.refreshIfNeeded(manifestHint: self.updateManifest) { self.reloadCatalog() }
             await self.refreshRelationPack(force: false)   // MARK: tarifstand – at most once per 24 h, only when newer
+            #if !APPSTORE
             await self.updates.checkIfDue(force: false)
+            #endif
             await self.live.refreshConfigIfDue(manifest: self.updateManifest)   // MARK: planner
         }
         remoteRefresh = task

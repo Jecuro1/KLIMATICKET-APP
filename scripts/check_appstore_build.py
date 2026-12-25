@@ -13,6 +13,7 @@ What it checks, in the app and in every extension inside it:
   · Info.plist: what the conditions rule out (scripts/appstore_plist.py), iPhone only, one version for app and extension
   · AppConfig.json: no address of a service the variant does not have
   · App Intents (Shortcuts, widgets): no text names a product of Apple – App Store Connect refuses the build for it (ITMS-90626)
+  · Assets.car: no Landeswappen (App/Resources/Wappen.xcassets, left out by scripts/appstore_flavor.py --build-settings)
   · leftover texts: a phrase per feature that the conditions compile out, searched in the data of the binaries and in the text files of
     the bundle (App Intents titles and phrases). The code would be switched off, but still in the app: App Review Guideline 2.5.19
 The upload workflow runs it without --allow-pending. Nothing here prints entitlement values: they carry the Team ID, and the logs are public."""
@@ -46,10 +47,17 @@ FORBIDDEN = {
         ("SideStore", "Texte über SideStore"),
         ("altstore-source.json", "AltStore-Quelle"),
         (".ipa-Datei", "Manuell aktualisieren"),
+        ("Nach Updates suchen", "Einstellungen › Updates"),
+        ("UpdateService", "eigene Update-Prüfung"),
         ("KLIMATICKET-APP/blob/main/docs/", "Links zu den Anleitungen auf GitHub"),
         ("Cloud-Sync einrichten", "Einrichtung des eigenen Backends"),
         ("GitHub-Secrets", "Einrichtung des eigenen Backends"),
         ("com.apple.developer.team-identifier", "Lesen des Sideload-Profils (AppGroup.swift)"),
+        ("Logos sind Marken ihrer jeweiligen Inhaber", "offizielle Logos"),
+        ("SetOfficialLogosToggle", "Schalter „Offizielle Logos & Wappen“"),
+        # A Release build of a variant has no CI modes: neither the scenes nor the performance runs (LaunchMode).
+        ("ScreenshotRouter", "Szenen für CI-Bildschirmfotos"),
+        ("PerfFrameMonitor", "Leistungsmessung der CI"),
     ],
     "NOLIVE": [
         ("nicht offiziell für andere Apps freigegeben", "Zustimmung zu Live-Daten"),
@@ -68,6 +76,13 @@ FORBIDDEN = {
         ("Mit Google anmelden", "Anmeldung"),
         ("Mit Microsoft anmelden", "Anmeldung"),
         ("Mit Apple anmelden", "Anmeldung"),
+        ("Mit der Anmeldung akzeptierst du", "Anmeldung"),
+        ("Mit Konto verbinden", "Einstellungen › Konto"),
+        ("Konto endgültig löschen?", "Einstellungen › Konto"),
+        ("KlimaBilanz-Konto", "Texte über das Konto"),
+        ("Cloud-Synchronisierung", "Texte über den Abgleich"),
+        ("AuthService", "Anmeldung"),
+        ("SyncService", "Abgleich mit dem Server"),
     ],
 }
 
@@ -292,6 +307,21 @@ def intent_problems(found):
     return problems
 
 
+def asset_problems(found, conditions):
+    """The compiled asset catalog names every picture: „Wappen/AT-7-chip“ (LOGO_SPEC §3.5)."""
+    problems = []
+    for bundle in found:
+        path = bundle.file("Assets.car")
+        if "APPSTORE" not in conditions or not os.path.exists(path):
+            continue
+        with open(path, "rb") as f:
+            names = sorted(set(re.findall(rb"Wappen/[A-Za-z0-9-]+", f.read())))
+        if names:
+            problems.append(f"{bundle.name}: Assets.car enthält noch {len(names)} Landeswappen ({names[0].decode()} …) – xcodebuild braucht "
+                            f"EXCLUDED_SOURCE_FILE_NAMES={appstore_flavor.ARMS_CATALOG} (scripts/appstore_flavor.py --build-settings)")
+    return problems
+
+
 def readable(path):
     """A text file as UTF-8; JSON without its \\u and \\/ escapes, so a phrase is found the way it is written in the source."""
     with open(path, "rb") as f:
@@ -417,6 +447,7 @@ def check(app, conditions, version=None, build=None, signed=False, app_group=Non
             fine.append(f"{bundle.name}/{MANIFEST}: {privacy_manifest.describe(privacy_manifest.load(bundle.file(MANIFEST)))}")
     warnings += collected_data_hint(found[0], conditions)
     errors += intent_problems(found)
+    (warnings if allow_pending and "APPSTORE" in PENDING else errors).extend(asset_problems(found, conditions))
     problems = info_problems(found, conditions, version, build) + config_problems(found[0], conditions)
     errors += problems
     if not problems:

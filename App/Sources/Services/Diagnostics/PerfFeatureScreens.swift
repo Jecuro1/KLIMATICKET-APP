@@ -1,3 +1,4 @@
+#if DEBUG || !APPSTORE   // CI performance runs only (LaunchMode)
 import SwiftUI
 import SwiftData
 import Observation
@@ -177,3 +178,4 @@ private struct PerfStopHost: View {
         }
     }
 }
+#endif

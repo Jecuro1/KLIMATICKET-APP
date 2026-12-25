@@ -1,3 +1,4 @@
+#if !APPSTORE   // docs/APP_STORE_PLAN.md, T2: a store build has no updater
 import SwiftUI
 import KlimaCore
 
@@ -614,3 +615,4 @@ private struct UpdManualUpdateRow: View {
         .accessibilityHint("Lädt die .ipa-Datei in der App, prüft sie und gibt sie an SideStore oder AltStore weiter.")
     }
 }
+#endif

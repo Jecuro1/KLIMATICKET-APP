@@ -1,3 +1,4 @@
+#if !APPSTORE   // docs/APP_STORE_PLAN.md, T2: no .ipa download in a store build
 import Foundation
 import CryptoKit
 import QuartzCore
@@ -427,3 +428,4 @@ final class ManualUpdateSessionDelegate: NSObject, URLSessionDownloadDelegate, @
         send(.completed(task: task.taskIdentifier, error: nsError, resumeData: resumeData))
     }
 }
+#endif

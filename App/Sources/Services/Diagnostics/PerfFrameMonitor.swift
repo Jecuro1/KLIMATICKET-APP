@@ -1,3 +1,4 @@
+#if DEBUG || !APPSTORE   // CI performance runs only (LaunchMode)
 import Foundation
 import UIKit
 import Observation
@@ -500,3 +501,4 @@ private final class TouchObserver: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }
+#endif

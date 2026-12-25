@@ -109,7 +109,9 @@ final class FeatureCenter {
         case .assistant: s.localAIEnabled = on
         case .haptics: s.hapticsEnabled = on
         case .officialLogos:
+            #if !APPSTORE   // no such row there (AppFlavor.features)
             LogoPackStore.shared.userEnabled = on
+            #endif
             break
         case .renewalReminders:
             guard s.renewalRemindersEnabled != on else { return }

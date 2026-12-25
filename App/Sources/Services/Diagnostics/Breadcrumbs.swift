@@ -179,7 +179,9 @@ private struct DiagnosticsNavigationTracker: ViewModifier {
             }
             .onChange(of: app.isShowingSettings) { _, shown in Diagnostics.sheet("Einstellungen", presented: shown) }
             .onChange(of: app.isShowingAchievements) { _, shown in Diagnostics.sheet("Gipfelbuch", presented: shown) }
+            #if !APPSTORE
             .onChange(of: app.updates.isPresentingSheet) { _, shown in Diagnostics.sheet("Update", presented: shown) }
+            #endif
     }
 
     private var baseScreen: String {

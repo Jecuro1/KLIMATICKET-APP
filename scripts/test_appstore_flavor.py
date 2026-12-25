@@ -61,14 +61,27 @@ class FlavorTests(unittest.TestCase):
 
     def test_build_settings_are_one_per_line(self):
         self.assertEqual(output_of("store", "--build-settings"),
-                         ["KB_FLAVOR_CONDITIONS=APPSTORE NOLIVE NOACCOUNTS", "KB_NATIVE_APPLE_SIGNIN=NO", "TARGETED_DEVICE_FAMILY=1"])
+                         ["KB_FLAVOR_CONDITIONS=APPSTORE NOLIVE NOACCOUNTS", "KB_NATIVE_APPLE_SIGNIN=NO", "TARGETED_DEVICE_FAMILY=1",
+                          "EXCLUDED_SOURCE_FILE_NAMES=Wappen.xcassets"])
         self.assertIn("KB_NATIVE_APPLE_SIGNIN=YES", output_of("store", "--accounts", "true", "--build-settings"))
+
+    def test_the_wappen_are_a_catalog_of_their_own(self):
+        """A store build leaves that catalog out by name: nothing else may be in it, and no Wappen anywhere else."""
+        resources = os.path.join(ROOT, "App", "Resources")
+        catalog = os.path.join(resources, flavor.ARMS_CATALOG)
+        self.assertEqual(sorted(os.listdir(catalog)), ["Contents.json", "Wappen"])
+        self.assertTrue(os.path.exists(os.path.join(catalog, "Wappen", "AT-8-chip.imageset", "Contents.json")))
+        for base, folders, _ in os.walk(resources):
+            if not base.startswith(catalog):
+                self.assertFalse([name for name in folders if re.match(r"(Wappen|AT-\d)\b(?!\.xcassets)", name)], base)
 
     def test_project_yml_knows_every_setting(self):
         with open(os.path.join(ROOT, "project.yml"), encoding="utf-8") as f:
             yml = f.read()
         for key in flavor.build_settings(("APPSTORE",)):
-            self.assertRegex(yml, rf"(?m)^\s+{key}:")
+            if key != "EXCLUDED_SOURCE_FILE_NAMES":   # Xcode's own, unset in the sideload build
+                self.assertRegex(yml, rf"(?m)^\s+{key}:")
+        self.assertNotIn("EXCLUDED_SOURCE_FILE_NAMES", yml)
         for name in ("KB_APP_PROFILE", "KB_WIDGET_PROFILE"):
             self.assertRegex(yml, rf'(?m)^    {name}: ""$')
             self.assertIn(f'PROVISIONING_PROFILE_SPECIFIER: "$({name})"', yml)

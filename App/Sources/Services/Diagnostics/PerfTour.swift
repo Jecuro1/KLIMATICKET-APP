@@ -1,3 +1,4 @@
+#if DEBUG || !APPSTORE   // CI performance runs only (LaunchMode)
 import Foundation
 import UIKit
 import os
@@ -218,3 +219,4 @@ final class PerfTour: NSObject {
         }
     }
 }
+#endif

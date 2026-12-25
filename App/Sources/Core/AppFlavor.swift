@@ -12,7 +12,11 @@ enum AppFlavor {
     /// adds its part here.
     static let features = storePart.union(accountPart)
 
+    #if APPSTORE
+    private static let storePart = FeatureBuild(withoutFeatures: [.officialLogos], services: [.updateCheck])
+    #else
     private static let storePart = FeatureBuild.full
+    #endif
 
     private static let accountPart = FeatureBuild.full
     static let dataLoadedSymbol = "checkmark.icloud.fill"
@@ -23,12 +27,19 @@ enum AppFlavor {
 /// The app-level update sheet as the rest of the app sees it. In an App Store build iOS installs new versions by itself: there is no
 /// sheet that covers anything, and no manifest that names other addresses than the build does.
 extension AppState {
+    #if APPSTORE
+    var isShowingUpdate: Bool { false }
+    var isShowingRequiredUpdate: Bool { false }
+    var updateManifest: UpdateManifest? { nil }
+    func closeUpdateSheet() {}
+    #else
     var isShowingUpdate: Bool { updates.isPresentingSheet }
     /// This version is no longer supported: the sheet stays until the update is installed, nothing may close or cover it.
     var isShowingRequiredUpdate: Bool { updates.isPresentingSheet && updates.isRequired }
     /// The newest release: where the tariffs and the live configuration are.
     var updateManifest: UpdateManifest? { updates.manifest }
     func closeUpdateSheet() { updates.isPresentingSheet = false }
+    #endif
 }
 
 // MARK: - Konto

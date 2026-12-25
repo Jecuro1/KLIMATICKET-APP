@@ -17,11 +17,12 @@ import sys
 
 # In the order they are written. Each one is a Swift compile condition of the app and the widget extension, never of the packages.
 CONDITIONS = {
-    "APPSTORE": "distributed by Apple: no AltStore/SideStore/direct install, no own updater, no official logos",
+    "APPSTORE": "distributed by Apple: no AltStore/SideStore/direct install, no own updater, no official logos and Wappen",
     "NOLIVE": "without the unofficial ÖBB/VAO live features: no planner, radar, live follow, exit alarm, live prices",
     "NOACCOUNTS": "without sign-in and sync: the app keeps everything on the iPhone",
 }
 VARIANTS = ("store", "intern")
+ARMS_CATALOG = "Wappen.xcassets"
 
 
 def parse_conditions(text):
@@ -57,12 +58,17 @@ def build_settings(conditions):
     """The xcodebuild settings that belong to the conditions.
 
     TARGETED_DEVICE_FAMILY: project.yml says "1" for the project, but XcodeGen's target preset puts "1,2" over it, so the built app is
-    an iPad app too. On iPad Apple wants all four orientations and its own screenshots; the store variant is for the iPhone."""
-    return {
+    an iPad app too. On iPad Apple wants all four orientations and its own screenshots; the store variant is for the iPhone.
+    EXCLUDED_SOURCE_FILE_NAMES: the Landeswappen are a catalog of their own (App/Resources/Wappen.xcassets), so that a store build can
+    leave the pictures out and not only the code that shows them."""
+    settings = {
         "KB_FLAVOR_CONDITIONS": " ".join(conditions),
         "KB_NATIVE_APPLE_SIGNIN": "NO" if "NOACCOUNTS" in conditions else "YES",
         "TARGETED_DEVICE_FAMILY": "1",
     }
+    if "APPSTORE" in conditions:
+        settings["EXCLUDED_SOURCE_FILE_NAMES"] = ARMS_CATALOG
+    return settings
 
 
 def main(argv=None):

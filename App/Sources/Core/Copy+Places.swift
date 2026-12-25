@@ -16,9 +16,14 @@ extension Copy {
 }
 
 enum PlaceCopy {
+    #if APPSTORE   // no official logos and no Wappen in a store build
+    static let marksTitle = "Zeichen und Namen"
+    static let marksNote = namesNote + " " + noOffer
+    #else
     static let marksTitle = "Zeichen, Logos und Wappen"
     /// Names, logos and Landeswappen (LOGO_SPEC §4.4 footer, §5 Impressum).
     static let marksNote = "Skigebiets-, Regions-, Verbund- und Betreibernamen dienen nur der Ortsangabe; es besteht keine Verbindung zu den Betreibern. Logos sind Marken ihrer jeweiligen Inhaber und werden nur zur Ortsangabe gezeigt. Landeswappen sind amtliche Werke und dienen nur der geografischen Zuordnung. " + noOffer
+    #endif
 
     private static let noOffer = "KlimaBilanz ist kein Angebot der Länder, der Republik, der KlimaTicket-Betreiber, der Skigebiete oder Tourismusverbände."
 
@@ -38,6 +43,9 @@ enum PlaceCopy {
         var parts = attribution
         if liveShown { parts.append(liveSource) }
         var text = parts.joined(separator: " · ")
+        #if APPSTORE
+        text += (text.isEmpty ? "" : "\n") + namesNote
+        #else
         if !logoOwners.isEmpty || showsWappen {
             var logo = ""
             if !logoOwners.isEmpty {
@@ -49,6 +57,7 @@ enum PlaceCopy {
         } else {
             text += (text.isEmpty ? "" : "\n") + namesNote
         }
+        #endif
         return text
     }
 }

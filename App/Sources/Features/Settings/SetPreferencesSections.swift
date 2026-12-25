@@ -103,7 +103,9 @@ struct SetAppearanceSection: View {
                 if AppIconStore.shared.isSupported {
                     AppIconSettingsRow()
                 }
+                #if !APPSTORE
                 SetOfficialLogosToggle() // MARK: stops
+                #endif
                 if DashCustomizeButton.isShown { DashSettingsRow() }   // MARK: uebersicht – Übersicht anpassen (docs/DASHBOARD_LAYOUT.md §5)
                 NavigationLink {
                     WidgetGalleryView()
@@ -119,6 +121,7 @@ struct SetAppearanceSection: View {
     }
 }
 
+#if !APPSTORE
 // MARK: stops – „Offizielle Logos & Wappen“ (LOGO_SPEC §3.3): off = own Wegzeichen and no download.
 private struct SetOfficialLogosToggle: View {
     var body: some View {
@@ -130,6 +133,7 @@ private struct SetOfficialLogosToggle: View {
         .haptic(.selection, trigger: logos.userEnabled)
     }
 }
+#endif
 
 /// Three mini phone previews (System / Hell / Dunkel) like the iOS display settings. The selection ring glides from
 /// one preview to the next (matched geometry), the picked phone settles forward and its check morphs in.

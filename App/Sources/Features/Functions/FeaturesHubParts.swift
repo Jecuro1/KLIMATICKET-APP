@@ -166,7 +166,11 @@ struct FeatureOfflineCard: View {
     private var stops: [String] { FeaturePrivacy.offlineStops(in: AppFlavor.features) }
 
     private var offSubtitle: String {
+        #if APPSTORE
+        "Keine Live-Daten, nur was auf dem iPhone liegt"
+        #else
         "Keine Live-Daten, keine automatische Update-Prüfung"
+        #endif
     }
 
     var body: some View {

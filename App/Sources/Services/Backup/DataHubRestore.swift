@@ -152,7 +152,11 @@ enum DataHubRestore {
 
     /// „Automatisch prüfen“: the tariffs, and in the sideload build the app itself.
     private static var autoCheckTitle: String {
+        #if APPSTORE
+        "Automatische Tarif-Prüfung"
+        #else
         "Update-Prüfung"
+        #endif
     }
 
     /// „Look & Feel, Zug-Radar, Pendeln“ – each group once.

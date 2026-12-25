@@ -14,7 +14,7 @@
 
 | Thema | Entscheidung |
 |---|---|
-| **Landeswappen** (8 Länder) | Liegen **im App-Bundle** (`Assets.xcassets/Wappen`, 27 Bildsätze, 567 KB) und dürfen ins öffentliche Repo, weil sie gemeinfrei sind (amtliche Werke, § 7 UrhG). Für Chips gibt es pixelgenaue PNGs @2x/@3x, ab 24 pt PDF-Vektoren. **Niederösterreich ist nicht dabei**: bis zur schriftlichen Zustimmung zeigt die App das eigene Wegzeichen, danach kommt das Wappen über das Logo-Paket. |
+| **Landeswappen** (8 Länder) | Liegen **im App-Bundle** (`Wappen.xcassets`, ein eigener Katalog mit 27 Bildsätzen, 567 KB; App-Store-Varianten lassen ihn weg, docs/APP_STORE_PLAN.md) und dürfen ins öffentliche Repo, weil sie gemeinfrei sind (amtliche Werke, § 7 UrhG). Für Chips gibt es pixelgenaue PNGs @2x/@3x, ab 24 pt PDF-Vektoren. **Niederösterreich ist nicht dabei**: bis zur schriftlichen Zustimmung zeigt die App das eigene Wegzeichen, danach kommt das Wappen über das Logo-Paket. |
 | **Skigebiets- und Regionslogos** (113 von 122) | Kommen **nie ins Repo**. Sie liegen nur im **Logo-Paket** `pack-2026100901.zip` (2,67 MB, WebP verlustfrei, Zip ohne Kompression) auf dem eigenen Cloudflare (R2). Die App lädt das Paket beim ersten Bedarf, prüft es per SHA-256 und speichert es in Application Support. |
 | **Zurückgehalten** (9 Marken) | Diese Marken gehen erst nach Zustimmung ins Paket, weil ihre veröffentlichten Bedingungen das ausdrücklich verlangen: Ötztal, Sölden, Gurgl, Seefeld, Montafon, Kitzbühel sowie die Landesmarken Kärnten, Steiermark und Oberösterreich (`brand_status.json`). Bis dahin zeigt die App das eigene Badge. |
 | **Fallback** | Fehlt das Paket, ist eine Marke gesperrt, eine Datei defekt oder ein Remote-Schalter aus, erscheint überall das eigene Wegzeichen (Skipass-Badge, Region-Chip, Landesmarke) in gleicher Größe, ohne dass sich das Layout verschiebt. |
@@ -29,7 +29,7 @@
 
 | Ort | Inhalt | Darf öffentlich sein? |
 |---|---|---|
-| **GitHub-Repo / App-Bundle** | `xcassets/Wappen/` → `App/Resources/Assets.xcassets/Wappen/`. Code: `swift/LogoPack.swift` → `Packages/KlimaCore/Sources/KlimaCore/Logos/LogoPack.swift`, `swift/LogoViews.swift` → `App/Sources/DesignSystem/Logos/LogoViews.swift` (enthält **keine** Logodaten). Das Feld `logos` in der Remote-Config wird im Code nur gelesen. | ja |
+| **GitHub-Repo / App-Bundle** | `xcassets/Wappen/` → `App/Resources/Wappen.xcassets/Wappen/`. Code: `swift/LogoPack.swift` → `Packages/KlimaCore/Sources/KlimaCore/Logos/LogoPack.swift`, `swift/LogoViews.swift` → `App/Sources/DesignSystem/Logos/LogoViews.swift` (enthält **keine** Logodaten). Das Feld `logos` in der Remote-Config wird im Code nur gelesen. | ja |
 | **Cloudflare R2** (öffentlicher Lesezugriff, nicht verlinkt) | `logos/v1/pack-<version>.zip` | technisch abrufbar, aber nicht im Repo |
 | **Remote-Config** (Worker `GET /v1/config` → Block `logos`; Wert in KV/Secret, **nicht** im Repo) | URL, sha256, Größe, `revoked`, `armsDisabled`, `armsEnabled` | ja (keine Logos) |
 | **Nur lokal / privat** | `brands/`, `raw/`, `package/`, `mockups/` (zeigen echte Logos), `freigabe/out/pdf` (enthält Logos), `build_logo_pack.py` samt Ausgabe | **nein** |
@@ -166,7 +166,7 @@ Erster Bedarf (Suchzeile mit Skigebiet/Region, Haltestellen-Detail, Karten-Callo
   (Burgenland-SVG 336 KB) und umgeht die Probleme mit `<use>` in Xcode-SVGs (Kärnten, NÖ).
 - **Ab 24 pt:** PDF-Vektor, Single Scale, „Preserve Vector Data“, Rendering „Original“.
 
-Erzeugt mit `tools/build_arms_xcassets.py`, Ergebnis in `xcassets/Wappen/`. Den Ordner nach `App/Resources/Assets.xcassets/` kopieren; er hat
+Erzeugt mit `tools/build_arms_xcassets.py`, Ergebnis in `xcassets/Wappen/`. Den Ordner nach `App/Resources/Wappen.xcassets/` kopieren; er hat
 „Provides Namespace“, also `Image("Wappen/AT-8-chip")`. Dazu gibt es `xcassets/wappen_index.json` mit Quelle und Gesetz je Land.
 
 | Land (App-Code) | Asset-Namen | Variante |

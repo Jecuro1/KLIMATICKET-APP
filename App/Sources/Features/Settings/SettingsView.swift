@@ -11,9 +11,11 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isPresented) private var isPresented
 
+    #if !APPSTORE
     /// The update sheet is presented from here (not from a lazily loaded list row, and not from RootView,
     /// which cannot show a second sheet while Settings is up).
     @State private var showsUpdateSheet = false
+    #endif
     /// Scroll progress of the header: it condenses while the inline nav-bar title fades in. Only the header and the
     /// title read it, so scrolling never re-renders the list itself.
     @State private var condense = ScrollCondense()
@@ -42,7 +44,9 @@ struct SettingsView: View {
                 SetAssistantSection() // MARK: ai – „KI auf dem Gerät“ (docs/LOCAL_AI.md)
                 SetNotificationsSection()
                 SetAutomationSection() // MARK: automation – „Automatik“: eigene Regeln „Wenn … dann …“ (docs/AUTOMATION.md)
+                #if !APPSTORE
                 SetUpdatesSection(showsUpdateSheet: $showsUpdateSheet)
+                #endif
                 SetDataSection()
                 SetAboutSection()
                 SetSignOutSection()
@@ -63,6 +67,7 @@ struct SettingsView: View {
         .navigationTitle("Einstellungen")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarContent }
+        #if !APPSTORE
         .sheet(isPresented: $showsUpdateSheet) {
             UpdateSheet()
         }
@@ -73,6 +78,7 @@ struct SettingsView: View {
             app.updates.isPresentingSheet = false
             showsUpdateSheet = true
         }
+        #endif
     }
 
     @ToolbarContentBuilder

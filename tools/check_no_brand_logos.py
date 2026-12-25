@@ -4,7 +4,7 @@
     python3 -I tools/check_no_brand_logos.py [repo] [--hashes tools/brand_logo_hashes.txt]
 
 Ski-area and region logos never go into the public repo or the app bundle – they are served only by the Cloudflare
-logo pack (the Landeswappen in Assets.xcassets/Wappen are public-domain official works and allowed). The check compares
+logo pack (the Landeswappen in App/Resources/Wappen.xcassets are public-domain official works and allowed). The check compares
 the SHA-256 of every image, vector and archive file in the checkout with the hashes of every collected brand logo and
 of every file of the built logo pack (`brand_logo_hashes.txt`: "<sha256>  <source>" per line – hashes only, no logos).
 It also rejects logo-pack artefacts by name (`*.logopack.zip`, `logo-pack*/`, `pack-<version>.zip`).

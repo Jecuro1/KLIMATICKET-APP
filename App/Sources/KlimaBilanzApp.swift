@@ -14,6 +14,7 @@ struct KlimaBilanzApp: App {
         // MARK: Diagnostics – launch timing starts here (Einstellungen › Diagnose & Stabilität).
         DiagnosticsService.shared.markLaunchStart()
         let launch: AppLaunch
+        #if DEBUG || !APPSTORE
         if let screen = LaunchMode.screenshotScreen {
             // Deterministic, isolated state for CI screenshots.
             let settings = AppSettings(defaults: UserDefaults(suiteName: "screenshots") ?? .standard)
@@ -30,6 +31,9 @@ struct KlimaBilanzApp: App {
         } else {
             launch = AppLaunch(store: StoreLoader()) { AppState() }
         }
+        #else
+        launch = AppLaunch(store: StoreLoader()) { AppState() }
+        #endif
         LaunchTrace.mark("app.ready")
         _launch = State(initialValue: launch)
         AppDelegate.launch = launch
@@ -42,6 +46,7 @@ struct KlimaBilanzApp: App {
         }
     }
 
+    #if DEBUG || !APPSTORE
     /// In-memory demo data – or, for the recovery screens, a fixed phase without any store.
     @MainActor
     private static func screenshotStore(for screen: String) -> StoreLoader {
@@ -58,6 +63,7 @@ struct KlimaBilanzApp: App {
             return StoreLoader(container: container)
         }
     }
+    #endif
 }
 
 /// The store plus the app state. The app state is created once the store is open: in a launch before the first unlock

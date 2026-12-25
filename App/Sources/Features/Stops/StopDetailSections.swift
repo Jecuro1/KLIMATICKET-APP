@@ -503,7 +503,11 @@ struct StopSourcesFooter: View {
         let brands = [ctx.brands?.ski, ctx.brands?.alliance].compactMap { $0 }
             + (ctx.brands?.local ?? []) + (ctx.brands?.regions ?? []) + (ctx.brands?.lift ?? []) + [ctx.brands?.land].compactMap { $0 }
         let shown = (ctx.cells + brands).filter { store.image($0, large: false, dark: false) != nil }
+        #if APPSTORE
+        let wappen = false
+        #else
         let wappen = ctx.state.map { store.wappen($0, size: .chip) != nil } ?? false
+        #endif
         let text = PlaceCopy.footer(attribution: ctx.details.attribution, liveShown: liveShown,
                                     logoOwners: BrandText.owners(shown), showsWappen: wappen)
         Text(text)

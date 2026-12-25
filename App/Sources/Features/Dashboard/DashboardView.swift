@@ -120,8 +120,10 @@ struct DashboardView: View {
             .padding(.top, Theme.Spacing.xs)
             .reveal(order: 0)
 
+        #if !APPSTORE
         DashUpdateCapsuleHost()
             .reveal(order: 0)
+        #endif
 
         // Spec §8.1: mountain canvas 134 pt, full width. Fades in (its numeral counts and its climber walks – that is
         // the movement), then condenses and falls behind the Bilanz card while scrolling.
@@ -210,7 +212,11 @@ private struct DashAccountHeader: View {
     }
 
     private var hasUpdate: Bool {
+        #if APPSTORE
+        false
+        #else
         app.updates.availableManifest != nil && !LaunchMode.isScreenshot
+        #endif
     }
 
     private var isSignedIn: Bool {
@@ -229,6 +235,7 @@ private struct DashAccountHeader: View {
     }
 }
 
+#if !APPSTORE
 /// „Neue Version … verfügbar“ under the header while an update is waiting (renders nothing otherwise).
 private struct DashUpdateCapsuleHost: View {
     @Environment(AppState.self) private var app
@@ -245,6 +252,7 @@ private struct DashUpdateCapsuleHost: View {
         }
     }
 }
+#endif
 
 // MARK: - Scroll scrim
 

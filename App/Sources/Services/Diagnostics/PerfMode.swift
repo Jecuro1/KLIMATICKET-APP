@@ -1,3 +1,4 @@
+#if DEBUG || !APPSTORE   // CI performance runs only (LaunchMode)
 import Foundation
 import SwiftData
 import KlimaCore
@@ -53,3 +54,4 @@ enum PerfMode {
         print("Perf data: +\(inserted) synthetic trips")
     }
 }
+#endif

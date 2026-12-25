@@ -103,7 +103,9 @@ final class DiagnosticsService: NSObject, MXMetricManagerSubscriber, @unchecked 
 
         configureWatchdog()
         // CI performance tests: frame pacing, transitions and memory per screen (perf-<session>.json).
+        #if DEBUG || !APPSTORE
         if mode == .perf { PerfFrameMonitor.shared.start() }
+        #endif
         // Starts paused; `didBecomeActive` resumes it (the observers above exist before the app first becomes active –
         // `UIApplication.shared` must not be touched this early, `App.init` may run before it exists).
         if mode == .perf || isWatchdogEnabled { watchdog.start() }

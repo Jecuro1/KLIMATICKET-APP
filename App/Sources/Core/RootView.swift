@@ -18,14 +18,20 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var app = app
+        #if !APPSTORE
         @Bindable var updates = app.updates
+        #endif
 
         Group {
+            #if DEBUG || !APPSTORE
             if let screen = LaunchMode.screenshotScreen {
                 ScreenshotRouter(screen: screen)
             } else {
                 content
             }
+            #else
+            content
+            #endif
         }
         .appearanceSwitchHost()   // MARK: themes – Farbe, Bewegung, Zahlen switch once Einstellungen has closed
         .environment(\.ambientSkyPaused, isCoveredByAppSheet)
@@ -37,13 +43,17 @@ struct RootView: View {
             TripEditorView(draft: draft)
                 .viaScreenshotTypeSize()   // MARK: via – addTripViaAX
         }
+        #if !APPSTORE
         .sheet(isPresented: $updates.isPresentingSheet) {
             UpdateSheet()
                 .interactiveDismissDisabled(app.updates.isRequired)
         }
+        #endif
         .sheet(isPresented: $showsWhatIf) { WhatIfSheet() }   // MARK: whatif
         .yearReviewHost()   // MARK: yearreview – the year story's full-screen cover (docs/YEAR_REVIEW.md)
+        #if DEBUG || !APPSTORE
         .perfPresentHost()  // MARK: quality – -KBPerfPresent / -KBPerfTour feature screens (perf mode only)
+        #endif
         .overlay(alignment: .top) {
             ToastOverlay()
         }
@@ -313,8 +323,10 @@ struct RootView: View {
         case "radar":
             app.selectedTab = .planner
             app.planner.radarRequested = true
+        #if !APPSTORE
         case "update":
             Task { await app.updates.checkIfDue(force: true) }
+        #endif
         case "whatif":   // MARK: whatif
             showsWhatIf = true
         case "timebalance":   // MARK: timebalance – Was-wäre-wenn and the app-level sheets close first (like klimabilanz://year)
@@ -379,6 +391,7 @@ struct MainTabView: View {
     }
 }
 
+#if DEBUG || !APPSTORE   // the CI scenes (LaunchMode)
 /// Routes CI screenshot launches (`-KBScreenshot <screen>`) to the right UI state.
 struct ScreenshotRouter: View {
     let screen: String
@@ -410,9 +423,11 @@ struct ScreenshotRouter: View {
                     draft.via = ["Landeck-Zams", "Feldkirch"].compactMap { stations.station(named: $0).map(TripVia.init) }
                     try? await Task.sleep(for: .milliseconds(600))
                     app.presentAddTrip(draft)
+                #if !APPSTORE
                 case "update":
                     try? await Task.sleep(for: .milliseconds(600))
                     app.updates.presentSample()
+                #endif
                 case "tripEdit": // MARK: trips – "Fahrt bearbeiten": a trip without tariff data keeps its saved price
                     try? await Task.sleep(for: .milliseconds(600))
                     let trips = Repository(context: context, app: app).liveTrips()
@@ -481,8 +496,10 @@ struct ScreenshotRouter: View {
             NavigationStack { SettingsView(screenshotScreen: screen) }
                 .task { DemoDataStore.markAllRowsAsDemo(in: context) }
         // MARK: settings – Manuell aktualisieren: nothing loaded, 62 % loaded, verified file ready to share
+        #if !APPSTORE
         case let manualScreen where ManualUpdateScreenshotHost.screens.contains(manualScreen):
             ManualUpdateScreenshotHost(screen: manualScreen)
+        #endif
         // MARK: settings – the Settings sheet from the dashboard with its toast mirror (kept up for the capture)
         case "settingsToast":
             MainTabView()
@@ -703,7 +720,7 @@ private struct ScreenshotStationSearch: View {
             }
         }
         .task {
-            #if DEBUG
+            #if DEBUG && !APPSTORE
             if demoLogos { LogoPackStore.shared.installDemoPack() }   // MARK: stops – solid-colour „DEMO“ logos
             #endif
             _ = try? await PlaceIndexLoader.shared.load()
@@ -728,7 +745,7 @@ private struct ScreenshotStopDetail: View {
             }
         }
         .task {
-            #if DEBUG
+            #if DEBUG && !APPSTORE
             if screen.contains("Logos") { LogoPackStore.shared.installDemoPack() }
             #endif
             guard let index = try? await PlaceIndexLoader.shared.load() else { return }
@@ -782,3 +799,4 @@ struct DesignSystemPreview: View {
         .ambientBackground()
     }
 }
+#endif

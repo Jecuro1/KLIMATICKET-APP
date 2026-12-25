@@ -128,6 +128,7 @@ struct DashAvatarButton: View {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .circle)
+        #if !APPSTORE
         .overlay(alignment: .topTrailing) {
             if hasUpdate {
                 Circle()
@@ -141,6 +142,7 @@ struct DashAvatarButton: View {
         }
         .motionAnimation(Motion.bouncy, value: hasUpdate)
         .accessibilityValue(hasUpdate ? "Neue Version verfügbar" : "")
+        #endif
         .accessibilityLabel("Einstellungen")
         .accessibilityHint(hint)
     }
@@ -156,6 +158,7 @@ struct DashAvatarButton: View {
     }
 }
 
+#if !APPSTORE
 /// Optional glass capsule "Neue Version 1.1.0 verfügbar" (DESIGN.md §5.7) – opens the update sheet.
 struct DashUpdateCapsule: View {
     var version: String
@@ -176,6 +179,7 @@ struct DashUpdateCapsule: View {
         .tint(Theme.accentText)
     }
 }
+#endif
 
 /// Soft frosted fade under the status bar once the header has scrolled away (there is no navigation bar on this screen):
 /// covers the status bar (`statusBarHeight`) and fades out 14 pt below it, so scrolled content never runs into the clock.

@@ -83,7 +83,9 @@ enum AppearanceLaunch {
     /// The screenshot scene's choices, then `-KBTheme <id>` on top. Applied for this launch, never stored.
     static func adjust(_ prefs: inout AppearancePrefs) {
         if let screen = LaunchMode.screenshotScreen, let scene = screenshotPrefs(for: screen) { prefs = scene }
+        #if DEBUG || !APPSTORE
         if let raw = UserDefaults.standard.string(forKey: "KBTheme"), let id = ThemePaletteID(rawValue: raw) { prefs.palette = id }
+        #endif
     }
 
     /// The capture script passes no extra arguments per scene, so each theme scene (AppearanceScreenshotHost) names its

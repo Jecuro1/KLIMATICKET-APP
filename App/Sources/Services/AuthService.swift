@@ -173,7 +173,9 @@ final class AuthService {
             guard let config = try? await client.fetchConfig() else { return }
             self.configFetchedAt = Date()
             if self.serverConfig != config { self.serverConfig = config }
+            #if !APPSTORE
             LogoPackStore.shared.apply(configBlock: config.logos)   // MARK: stops – the `logos` block (LOGO_SPEC §3.2)
+            #endif
             if let data = try? JSONEncoder().encode(config) { UserDefaults.standard.set(data, forKey: Self.configCacheKey) }
         }
         configTask = task

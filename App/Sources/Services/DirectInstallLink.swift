@@ -1,3 +1,4 @@
+#if !APPSTORE   // docs/APP_STORE_PLAN.md, T2: the scheme of an install without the store has no place in a store build
 import Foundation
 import KlimaCore
 
@@ -9,3 +10,4 @@ enum DirectInstallLink {
         DirectInstall.link(prefix: "itms-services://?action=download-manifest&url=", manifestURL: manifestURL)
     }
 }
+#endif

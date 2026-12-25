@@ -29,7 +29,11 @@ struct SetAccountSection: View {
         return Analytics.make(ticket: ticket, trips: trips, catalog: app.catalog)
     }
 
+    #if APPSTORE
+    private var hasAccountRows: Bool { profile != nil && (isCloudActive || canConnect) }
+    #else
     private var hasAccountRows: Bool { profile != nil || !app.auth.isCloudAvailable }
+    #endif
 
     /// The profile on this iPhone could sign in.
     private var canConnect: Bool { app.auth.isCloudAvailable || (profile?.provider == .local && AppConfig.supportsNativeAppleSignIn) }
@@ -83,6 +87,7 @@ struct SetAccountSection: View {
                 }
             }
         }
+        #if !APPSTORE
         if !app.auth.isCloudAvailable {
             NavigationLink {
                 SetCloudSetupPage()
@@ -91,6 +96,7 @@ struct SetAccountSection: View {
                             symbol: "icloud.fill", tint: Theme.modeColor(.sBahn))
             }
         }
+        #endif
     }
 
     private var connectRow: some View {
@@ -248,6 +254,12 @@ private struct SetSyncRows: View {
     }
 
     /// The server no longer accepts this app version (`426`): offer the update right here.
+    #if APPSTORE
+    private var updateRow: some View {
+        SetRowLabel(title: "Neue Version nötig", subtitle: "Der Server unterstützt diese Version nicht mehr – aktualisiere KlimaBilanz im App Store",
+                    symbol: "arrow.down.app.fill", tint: Theme.accent)
+    }
+    #else
     private var updateRow: some View {
         Button {
             Task { await app.updates.checkIfDue(force: true) }
@@ -256,6 +268,7 @@ private struct SetSyncRows: View {
                         symbol: "arrow.down.app.fill", tint: Theme.accent)
         }
     }
+    #endif
 }
 
 // MARK: - Profile card
@@ -493,6 +506,7 @@ struct SetSignOutSection: View {
 
 // MARK: - Cloud setup page (summary of docs/SETUP.md §3)
 
+#if !APPSTORE   // your own server is something for whoever builds the app (docs/APP_STORE_PLAN.md, T2)
 private struct SetCloudSetupPage: View {
     private struct Step: Identifiable {
         let id: Int
@@ -610,3 +624,4 @@ private struct SetCloudSetupPage: View {
         .accessibilityValue(step.detail)
     }
 }
+#endif

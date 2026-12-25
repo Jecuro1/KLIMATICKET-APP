@@ -37,7 +37,23 @@ struct SetTarifstandRows: View {
             .motionAnimation(Motion.smooth, value: state)
         }
         checkRow(input)
+        #if APPSTORE
+        autoCheckToggle
+        #endif
     }
+
+    #if APPSTORE
+    /// „Automatisch prüfen“: in the sideload build it belongs to Updates, where it also covers the app itself (SetUpdatesSection).
+    private var autoCheckToggle: some View {
+        @Bindable var settings = app.settings
+        return Toggle(isOn: $settings.autoUpdateCheck) {
+            SetRowLabel(title: "Automatisch prüfen", subtitle: "Neue Ticketpreise beim Öffnen, höchstens alle 12 Stunden",
+                        symbol: "clock.arrow.circlepath", tint: Theme.pine)
+                .setSymbolOnEnable(settings.autoUpdateCheck, .rotate)
+        }
+        .haptic(.selection, trigger: settings.autoUpdateCheck)
+    }
+    #endif
 
     private var rowLayout: AnyLayout {
         typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Spacing.xs))

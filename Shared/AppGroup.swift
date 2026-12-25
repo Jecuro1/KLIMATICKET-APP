@@ -56,6 +56,13 @@ enum AppGroup {
         (Bundle.main.object(forInfoDictionaryKey: "KBAppGroup") as? String).flatMap { $0.isEmpty ? nil : $0 } ?? defaultIdentifier
     }
 
+    #if APPSTORE
+    static func candidateIdentifiers() -> [String] {
+        baseIdentifier == defaultIdentifier ? [defaultIdentifier] : [baseIdentifier, defaultIdentifier]
+    }
+
+    private static var isExtension: Bool { Bundle.main.bundleURL.pathExtension == "appex" }
+    #else
     static func candidateIdentifiers() -> [String] {
         let bundles = [Bundle.main] + [hostAppBundle].compactMap { $0 }
         return orderedCandidates(base: baseIdentifier,
@@ -105,6 +112,7 @@ enum AppGroup {
         guard appURL.pathExtension == "app" else { return nil }
         return Bundle(url: appURL)
     }
+    #endif
 
     /// Builds that could not resolve their group before (SideStore/Sideloadly) kept the SwiftData store in
     /// Application Support. Move it into the shared container once, so no trips get lost after the fix.
@@ -121,6 +129,7 @@ enum AppGroup {
     }
 }
 
+#if !APPSTORE
 /// Reads the plist embedded in the CMS-signed `embedded.mobileprovision`. Present in sideloaded
 /// (AltStore/SideStore/Sideloadly), development and ad-hoc builds – absent in App Store and TestFlight builds.
 enum ProvisioningProfile {
@@ -166,3 +175,4 @@ enum ProvisioningProfile {
         return (profile["Entitlements"] as? [String: Any])?["com.apple.developer.team-identifier"] as? String
     }
 }
+#endif

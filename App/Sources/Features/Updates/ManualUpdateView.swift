@@ -1,3 +1,4 @@
+#if !APPSTORE   // docs/APP_STORE_PLAN.md, T2: a store build has no updater
 import SwiftUI
 import UniformTypeIdentifiers
 import CoreTransferable
@@ -198,3 +199,4 @@ struct IPAFile: Transferable {
         }
     }
 }
+#endif

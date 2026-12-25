@@ -223,6 +223,20 @@ class AppStoreBuildTests(unittest.TestCase):
                 if without != "APPSTORE":
                     self.assertEqual(self.errors(" ".join(name for name in STORE.split() if name != without)), [])
 
+    # --- Assets.car ----------------------------------------------------------------------------------------
+
+    def test_no_landeswappen_in_a_store_build(self):
+        self.write(self.app, "Assets.car", b"BOMStore\0AppIconPreview-Alpin\0")
+        self.assertEqual(self.errors(), [])
+        self.write(self.app, "Assets.car", b"BOMStore\0Wappen/AT-7-chip\0\0Wappen/AT-7\0Wappen/AT-7\0")
+        found = self.errors()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("2 Landeswappen (Wappen/AT-7 …)", found[0])
+        self.assertIn("EXCLUDED_SOURCE_FILE_NAMES=Wappen.xcassets", found[0])
+        with mock.patch.dict(check.PENDING, {"APPSTORE": "T2"}, clear=True):   # like every leftover of a track that is not finished
+            self.assertEqual(self.errors(allow_pending=True), [])
+            self.assertEqual(self.errors(), found)
+
     # --- leftover texts ------------------------------------------------------------------------------------
 
     def binary(self, *sections, folder=None, **options):
@@ -291,13 +305,10 @@ class AppStoreBuildTests(unittest.TestCase):
         for condition, phrases in check.FORBIDDEN.items():
             for phrase, _ in phrases:
                 with self.subTest(condition=condition, phrase=phrase):
-                    found = phrase in types or any(phrase in literal for literal in literals["code"])
-                    if condition == "APPSTORE":   # itms-services:// is built in KlimaCore until T2 moves it into the app
-                        found = found or any(phrase in literal for literal in literals["packages"])
-                    else:
-                        self.assertFalse(any(phrase in literal for literal in literals["packages"]),
-                                         "the packages know no conditions: this phrase could never go away")
-                    self.assertTrue(found, "in no literal of more than 15 bytes")
+                    self.assertTrue(phrase in types or any(phrase in literal for literal in literals["code"]),
+                                    "in no literal of more than 15 bytes")
+                    self.assertFalse(any(phrase in literal for literal in literals["packages"]),
+                                     "the packages know no conditions: this phrase could never go away")
 
     # --- App Intents ---------------------------------------------------------------------------------------
 

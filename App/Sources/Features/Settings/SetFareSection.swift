@@ -47,7 +47,11 @@ struct SetFareSection: View {
         }
     }
 
+    #if APPSTORE   // the switch for it is in this section (SetTarifstandRows)
+    private static let freshPrices = "Solange „Automatisch prüfen“ an ist, lädt die App neue Preise von selbst – ohne App-Update."
+    #else
     private static let freshPrices = "Neue Preise lädt die App von selbst – ohne App-Update."
+    #endif
 
     static func title(for discount: FareDiscount) -> String {
         switch discount {

@@ -1,3 +1,4 @@
+#if !APPSTORE   // docs/APP_STORE_PLAN.md, T2: iOS installs the updates of a store build, the app has no updater
 import Foundation
 import SwiftUI
 import UIKit
@@ -500,3 +501,4 @@ final class UpdateService {
         return UIApplication.shared.canOpenURL(url)
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if !APPSTORE   // docs/APP_STORE_PLAN.md, T2: a store build has no updater; the version is at the end of the list
 import SwiftUI
 import KlimaCore
 
@@ -235,3 +236,4 @@ private struct SetManualUpdateRow: View {
         }
     }
 }
+#endif

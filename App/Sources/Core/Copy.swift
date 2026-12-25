@@ -67,7 +67,14 @@ enum Copy {
         ("Wie aktualisiert sich die App?", updateAnswer),
     ]
 
+    #if APPSTORE
+    /// Right for the App Store and for TestFlight.
+    private static let updateAnswer = "Neue Versionen lädt dein iPhone von selbst, wenn automatische Updates an sind. Neue Ticketpreise holt sich KlimaBilanz selbst, ganz ohne App-Update."
+    #else
     private static let updateAnswer = "Neue Versionen werden automatisch erkannt – ein Tipp, und die App ist aktuell. Wo du aktualisierst, zeigt dir Einstellungen › Updates. Ticketpreise aktualisieren sich von selbst, ganz ohne App-Update."
+    #endif
+
+    #if !APPSTORE   // a store build has no updater and names no other store (docs/APP_STORE_PLAN.md, T2)
 
     /// Update wording. AltStore/SideStore/TestFlight detect new versions and notify (badge), but the user still taps
     /// „Aktualisieren“ – never promise silent background installs.
@@ -104,4 +111,5 @@ enum Copy {
 
         static let toggleSubtitle = "Beim Start und alle paar Stunden"
     }
+    #endif
 }

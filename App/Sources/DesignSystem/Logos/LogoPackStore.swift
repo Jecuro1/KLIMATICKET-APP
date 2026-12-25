@@ -9,6 +9,24 @@ import UIKit
 // view shows the own Wegzeichen in the same size. Contains no logo data. Ski-area and region logos are never part of
 // the repository or the app bundle; only the public-domain Landeswappen are (Wappen.xcassets).
 
+#if APPSTORE
+/// MARK: appstore – a store build shows no official logos and no Wappen (docs/APP_STORE_PLAN.md, T2). Every lookup answers „none“, and each
+/// view draws the own Wegzeichen it has for that case. No switch, no configuration, no download – and no Wappen in the bundle.
+@MainActor
+final class NoLogos {
+    static let shared = NoLogos()
+
+    let userEnabled = false
+    let generation = 0
+    let areaBrandProvider: (any AreaBrandProviding)? = nil
+
+    func brands(for query: AreaBrandQuery) -> StopBrands? { nil }
+    func brand(id: String) -> LogoPackManifest.Brand? { nil }
+    func image(_ brand: LogoPackManifest.Brand, large: Bool, dark: Bool) -> UIImage? { nil }
+}
+
+typealias LogoPackStore = NoLogos
+#else
 @MainActor
 @Observable
 final class LogoPackStore {
@@ -210,6 +228,7 @@ final class LogoPackStore {
         phase = config.enabled ? .ready(m.packVersion) : .disabled
     }
 }
+#endif
 
 // MARK: - Texts
 
