@@ -69,7 +69,8 @@ instead of carrying conditions of its own (`app.isShowingUpdate`, `app.updateMan
 - **Install links:** the `itms-services` scheme sits in `App/Sources/Services/DirectInstallLink.swift`, KlimaCore only escapes the address.
 - **Logos and Wappen:** `LogoPackStore` is `NoLogos` there (every lookup answers „none“, no configuration, no download), no switch, no
   row in Funktionen. The pictures are out too: they moved into `App/Resources/Wappen.xcassets`, and `appstore_flavor.py --build-settings`
-  passes `EXCLUDED_SOURCE_FILE_NAMES=Wappen.xcassets` (`check_appstore_build.py` looks into `Assets.car`).
+  passes `EXCLUDED_SOURCE_FILE_NAMES=Wappen.xcassets`. Xcode honours it for a catalog: `Assets.car` of both variants has no Wappen, the one
+  of the sideload build names 27 (`check_appstore_build.py` looks).
 - **App Group:** only the registered group; no search in a provisioning profile or for renamed groups.
 - **CI modes:** `#if DEBUG || !APPSTORE` – a Release build of a variant has no `-KBScreenshot`, `-KBPerf`, `-KBTheme`, no `ScreenshotRouter` and no
   frame monitor. A Debug build of a variant keeps them for its screenshots (T8). For T3 this means: the demo scenes need no `#if NOLIVE`.
@@ -85,6 +86,9 @@ provider logos, `SetAccountSection` with „Abmelden“, the account switch in `
 - **All builds, the sign-in bug:** Google and Microsoft are offered only when the build has a server. A build without one – every sideload build
   so far – now shows „Los geht’s“ instead of two buttons that led into an error.
 - **The hub** (Funktionen, Datenschutz-Überblick) follows `AppFlavor.features` (`FeatureBuild` in KlimaCore, docs/FUNCTIONS_HUB.md §15).
+
+**T2 and T4, checked on macOS on 2026-12-25** (store-check.yml, both variants): 0 errors, none of the 17 texts of `APPSTORE` and none of the 10
+of `NOACCOUNTS` is left in the finished app, and the pictures of `intern` show no empty section and no dead row.
 
 **For T3:** add a `livePart` to `AppFlavor.features` (the call is in docs/FUNCTIONS_HUB.md §15); then the hub, its counts and the privacy overview drop the
 live rows by themselves. Still to hide there: the Offline-Modus card (`offlineStops` is empty then) and the live counters of
