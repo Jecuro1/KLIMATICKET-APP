@@ -114,8 +114,10 @@ the upload: 1.5.0 (1003), and 1.5.0 (1007) with T2 and T4 in it. A run takes twe
   its way through App Review, and never one that did not come from here. Ours are known by the names of their profiles, `KlimaBilanz CI
   <build>.<attempt> app|widget`. The private keys are gone with the runners.
 - **New rule for every track: no text of an App Intent** (title, description, parameter, phrase, enum case, widget configuration) **may name a
-  product of Apple** – iPhone, Siri, Apple, Mac … App Store Connect takes the upload and then refuses the build (ITMS-90626 "cannot contain
-  'iphone'"). `check_integration.py` finds it in the source, `check_appstore_build.py` in the finished app.
+  product of Apple** – iPhone, Siri, Apple, Mac … Several other projects report that App Store Connect takes the upload and then refuses the
+  build (ITMS-90626 "App Intent description … cannot contain 'iphone'", e.g. https://github.com/zaitsew/baika/pull/8); „Frag KlimaBilanz“ had
+  such a text and was changed before the first upload. `check_integration.py` finds it in the source, `check_appstore_build.py` in the
+  finished app.
 - **Confirmed by these runs:** the certificate request as PEM; `CODE_SIGN_STYLE=Manual` on the command line together with the packages; the
   upload by `xcodebuild -exportArchive`; `testFlightInternalTestingOnly` (App Store Connect says INTERNAL_ONLY); no question about export
   compliance; Apple hands a processed build to the group about half a minute later; and `check_appstore_build.py` against a real archive, log
