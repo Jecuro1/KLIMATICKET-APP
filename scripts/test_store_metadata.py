@@ -7,6 +7,7 @@ import unittest
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import appstore_flavor  # noqa: E402
 import build_site  # noqa: E402
 import check_integration  # noqa: E402
 import doc_numbers  # noqa: E402
@@ -82,16 +83,24 @@ class RuleTests(unittest.TestCase):
 
 
 class ClaimTests(unittest.TestCase):
-    """The texts say what the app does. When one of these fails, change docs/store/de-DE together with the code – and the page in App Store
-    Connect, because nothing copies the texts there."""
+    """The texts say what the app does, in the variant `store`: what `#if` takes out of it does not count here, nor does KlimaCore, which has the
+    names of all functions in every variant. When one of these fails, change docs/store/de-DE together with the code – and the page in App
+    Store Connect, because nothing copies the texts there."""
 
     @classmethod
     def setUpClass(cls):
         cls.texts = store_metadata.read()
         cls.description = cls.texts["description.txt"]
-        cls.literals = plain("\n".join(literal for path in check_integration.swift_files("App/Sources", "Shared", "Widgets/Sources",
-                                                                                        "Packages/KlimaCore/Sources")
-                                       for _, literal in check_integration.string_literals(check_integration.read_text(path))))
+        store = appstore_flavor.conditions_for("store")
+        cls.literals = plain("\n".join(literal for path in check_integration.swift_files("App/Sources", "Shared", "Widgets/Sources")
+                                       for _, literal in check_integration.string_literals(
+                                           check_integration.variant_source(check_integration.read_text(path), store))))
+
+    def test_what_only_the_other_variants_have_does_not_count(self):
+        for label, source in (("Live-Daten", ("Settings", "SetLiveDataSection.swift")), ("Aussteige-Wecker", ("ExitAlarm", "ExitAlarmSheet.swift"))):
+            with self.subTest(label=label):
+                self.assertIn(f'"{label}"', read("App", "Sources", "Features", *source))
+                self.assertNotIn(f'"{label}"', self.literals)
 
     def test_the_number_of_stops(self):
         promised = int(re.search(r"Rund ([\d.]+) Haltestellen", self.description).group(1).replace(".", ""))

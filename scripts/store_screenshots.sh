@@ -16,6 +16,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # scene (RootView.swift › ScreenshotRouter) = name of the picture. The first three stand in the search results.
 SCENES="${SCENES:-dashboard=uebersicht addTrip=fahrt-erfassen stats=statistik tripDetail=fahrt trips=fahrten widgets=widgets siriAnswer=siri}"
 
+# GitHub's Intel Mac (macos-26-intel) is slower: more time until a screen is complete.
+SLOW=1; if [ "$(uname -m)" = "x86_64" ]; then SLOW=3; fi
+
 shoot() {   # <folder> <simulator> <width> <height>
   local folder="$1" name="$2" width="$3" height="$4" udid number=0 entry scene file size
   udid=$(KB_SIM_NAME="$name" python3 scripts/pick_simulator.py)
@@ -34,15 +37,15 @@ shoot() {   # <folder> <simulator> <width> <height>
   export SIMCTL_CHILD_TZ="Europe/Vienna"
   # The first launch after a start of the device is slow, and system banners show up with it.
   xcrun simctl launch "$udid" "$BUNDLE_ID" -KBScreenshot dashboard -KBDemo YES >/dev/null
-  sleep "${WARM_UP:-25}"
+  sleep "${WARM_UP:-$((25 * SLOW))}"
   for entry in $SCENES; do
     scene="${entry%%=*}"
     number=$((number + 1))
     file="$OUT/$folder/$(printf '%02d' "$number")-${entry#*=}.jpg"
     xcrun simctl terminate "$udid" "$BUNDLE_ID" 2>/dev/null || true
     xcrun simctl launch "$udid" "$BUNDLE_ID" -KBScreenshot "$scene" -KBDemo YES >/dev/null
-    sleep "${SHOT_DELAY:-8}"
-    case "$scene" in map*|tripDetail*|stopDetail*) sleep "${MAP_TILE_DELAY:-6}" ;; esac   # map tiles come over the network
+    sleep "${SHOT_DELAY:-$((8 * SLOW))}"
+    case "$scene" in map*|tripDetail*|stopDetail*) sleep "${MAP_TILE_DELAY:-$((6 * SLOW))}" ;; esac   # map tiles come over the network
     xcrun simctl io "$udid" screenshot --type=png --mask=ignored build/store-shot.png >/dev/null 2>&1
     sips -s format jpeg -s formatOptions 95 build/store-shot.png --out "$file" >/dev/null
     size="$(sips -g pixelWidth -g pixelHeight "$file" | awk '/pixel/ {print $2}' | paste -sd x -)"

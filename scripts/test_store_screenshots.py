@@ -5,8 +5,14 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import appstore_flavor  # noqa: E402
+import check_integration  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "scripts", "store_screenshots.sh")
@@ -71,11 +77,9 @@ class StoreScreenshotsTests(unittest.TestCase):
     def test_the_scenes_exist_and_may_be_shown(self):
         """The app shows the Übersicht for a scene that it does not know, so a renamed one would go unnoticed."""
         source = ""
-        for folder, _, names in os.walk(os.path.join(ROOT, "App", "Sources")):
-            for name in names:
-                if name.endswith("ScreenshotHost.swift") or name == "RootView.swift":
-                    with open(os.path.join(folder, name), encoding="utf-8") as f:
-                        source += f.read()
+        for path in check_integration.swift_files("App/Sources"):
+            if path.endswith(("ScreenshotHost.swift", "RootView.swift")):
+                source += check_integration.variant_source(check_integration.read_text(path), appstore_flavor.conditions_for("store") + ("DEBUG",))
         self.assertTrue(1 <= len(scenes()) <= 10, "App Store Connect takes one to ten pictures per size")
         for scene, _ in scenes():
             with self.subTest(scene=scene):

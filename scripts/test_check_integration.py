@@ -301,6 +301,32 @@ let a = 3
         self.write("App/Sources/Flags.swift", '// #if NOLIFE\n/*\n#if NOLIFE\n*/\nlet s = """\n#if NOLIFE\n"""\n')
         self.assertEqual(self.problems(), [])
 
+    def test_what_a_variant_compiles(self):
+        source = """a
+#if !NOLIVE
+b
+#if DEBUG
+c
+#endif
+#elseif APPSTORE && !(NOACCOUNTS || DEBUG)
+d
+#else
+e
+#endif
+let s = "#if NOLIVE"  // #if NOLIVE
+#if canImport(UIKit) && compiler(>=6.0) && !targetEnvironment(simulator)
+f
+#endif
+"""
+        for conditions, wanted in ((), "abf"), (("DEBUG",), "abcf"), (("APPSTORE", "NOLIVE"), "adf"), (("APPSTORE", "NOLIVE", "NOACCOUNTS"), "aef"):
+            with self.subTest(conditions=conditions):
+                seen = check.variant_source(source, conditions)
+                self.assertEqual("".join(line for line in seen.split("\n") if len(line) == 1), wanted)
+                self.assertEqual(seen.count("\n"), source.count("\n"), "line numbers stay")
+                self.assertIn('let s = "#if NOLIVE"', seen)
+        with self.assertRaises(ValueError):
+            check.variant_source("#if A == 1\n#endif\n", ())
+
     def test_a_package_cannot_ask_for_a_variant(self):
         self.write("Packages/KlimaCore/Sources/KlimaCore/Live.swift", "#if canImport(FoundationNetworking)\n#endif\n#if !NOLIVE\n#endif\n")
         found = self.problems()

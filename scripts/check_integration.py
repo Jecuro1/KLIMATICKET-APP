@@ -266,6 +266,38 @@ def if_conditions(src):
                 yield number, name
 
 
+def _holds(condition, conditions):
+    """Whether an `#if` with this text is compiled for an iPhone, where everything the compiler evaluates itself is true but the simulator."""
+    text = COMPILER_CONDITION.sub(lambda m: " false " if "simulator" in m.group() else " true ", condition)
+    text = re.sub(r"[A-Za-z_]\w*", lambda m: str(m.group() == "true" or m.group() in conditions), text)
+    if re.sub(r"True|False|&&|\|\||[!()\s]", "", text):
+        raise ValueError(f"#if{condition}: not understood")
+    return eval(text.replace("&&", " and ").replace("||", " or ").replace("!", " not "))   # only True, False, and, or, not, ( ) are left
+
+
+def variant_source(src, conditions):
+    """The lines of a Swift file that a build with these conditions compiles; the others are empty. For the tests that compare the texts of the
+    store page and of the web pages with the app: a label that only the sideload build has does not count."""
+    if "#if" not in src:
+        return src
+    out, stack = [], []   # stack: [this branch is compiled, one branch up to here was]
+    for code, line in zip(code_only(src).split("\n"), src.split("\n")):
+        directive = re.match(r"\s*#(if|elseif|else|endif)\b(.*)", code)
+        if not directive:
+            out.append(line if all(branch[0] for branch in stack) else "")
+            continue
+        word, condition = directive.groups()
+        if word == "if":
+            stack.append([_holds(condition, conditions)] * 2)
+        elif word == "endif":
+            stack.pop()
+        else:
+            compiled = not stack[-1][1] and (word == "else" or _holds(condition, conditions))
+            stack[-1] = [compiled, compiled or stack[-1][1]]
+        out.append("")
+    return "\n".join(out)
+
+
 def flavor_problems(root=ROOT):
     """One message per way the App Store conditions would silently do nothing, or something to the sideload build."""
     problems = []
