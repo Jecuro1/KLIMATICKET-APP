@@ -12,14 +12,17 @@
  - the App Store variants (docs/APP_STORE_PLAN.md §1): project.yml hands KB_FLAVOR_CONDITIONS to the app and the widget extension and
    leaves it empty for the sideload build; an `#if` names a condition that exists (a typo is never true, its code would stay in the
    store build), and the packages do not ask for one (Xcode compiles them without)
+ - the privacy manifests of the app and the widget extension (scripts/privacy_manifest.py): there, in the target, valid for Apple, and
+   they name exactly the required-reason APIs the code uses – an API without a reason stops the upload
  - the widget extension and the code it shares with the app never reach the network: no URLSession, URLRequest,
    HafasClient or LiveDataService in Widgets/ or Shared/ (docs/WIDGETS.md §1 – widgets only read the App Group cache;
    Shared/ is compiled into the extension too, so a network call there would run inside it). Comments and the text of string
    literals do not count (code inside a \\( ) interpolation does). A file that genuinely needs one of these names goes into NETWORK_ALLOW with a reason."""
-import os, re, sys, collections, glob, plistlib
+import os, re, sys, collections, functools, glob, plistlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import appstore_flavor  # noqa: E402
+import privacy_manifest  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DECL = re.compile(r'^(?:@\w+(?:\([^)]*\))?\s+)*(?:(public|internal|fileprivate|private|open)\s+)?(?:final\s+)?(struct|class|enum|actor|protocol)\s+([A-Za-z_]\w*)', re.M)
@@ -131,6 +134,7 @@ def _scan_string(src, i):
     return i, "".join(code)
 
 
+@functools.lru_cache(maxsize=None)   # four checks read the same files
 def code_only(src):
     """`src` with comments and the text of string literals blanked out (newlines kept, so line numbers stay): what is left
     is code a compiler would act on, including the code inside string interpolations. Handles //, nested /* */, "…" with
@@ -291,6 +295,56 @@ def flavor_problems(root=ROOT):
     return problems
 
 
+# {folder of the bundle's PrivacyInfo.xcprivacy: where its code comes from}. The packages are linked into the binaries, so what they use
+# counts for the bundle (the widget extension links KlimaCore only, project.yml).
+PRIVACY_BUNDLES = {
+    "App/Resources": ["App/Sources", "Shared", "Packages/KlimaCore/Sources", "Packages/KlimaCloud/Sources"],
+    "Widgets/Resources": ["Widgets/Sources", "Shared", "Packages/KlimaCore/Sources"],
+}
+
+
+def _place(root, path, code, match):
+    """„App/Sources/X.swift:12“ of a match in the code of a file."""
+    return f"{os.path.relpath(path, root).replace(os.sep, '/')}:{code.count(chr(10), 0, match.start()) + 1}"
+
+
+def privacy_problems(root=ROOT):
+    """One message per thing App Store Connect would refuse in a privacy manifest, and per required-reason API it does not match. Skipped
+    for a tree without project.yml (the unit tests build small trees)."""
+    yml_path = os.path.join(root, "project.yml")
+    if not os.path.exists(yml_path):
+        return []
+    yml, problems, seen = read_text(yml_path), [], {}
+    for folder, sources in PRIVACY_BUNDLES.items():
+        rel = f"{folder}/{privacy_manifest.MANIFEST}"
+        used = {}
+        for path in swift_files(*sources, root=root):
+            if path not in seen:
+                code = code_only(read_text(path))
+                seen[path] = {category: f"{_place(root, path, code, match)} ({match.group(0).strip()})"
+                              for category, match in privacy_manifest.used_in_source(code).items()}
+                match = privacy_manifest.READS_THE_SYSTEMS_DEFAULTS.search(code)
+                if match:
+                    problems.append(f"[privacy] {_place(root, path, code, match)}: dictionaryRepresentation() also returns what the system wrote, no reason in {privacy_manifest.MANIFEST} covers that – use persistentDomain(forName:)")
+            for category, place in seen[path].items():
+                used.setdefault(category, place)
+        if not re.search(rf'^\s*- path:\s*{re.escape(folder)}\s*(?:#.*)?$', yml, re.M):
+            problems.append(f"[privacy] project.yml: {folder} is in no target, so {rel} would not be in the bundle")
+        path = os.path.join(root, *rel.split("/"))
+        if not os.path.exists(path):
+            problems.append(f"[privacy] {rel} is missing – without it App Store Connect refuses the upload")
+            continue
+        try:
+            manifest = privacy_manifest.load(path)
+        except Exception as error:
+            problems.append(f"[privacy] {rel}: not a property list ({error})")
+            continue
+        # A manifest that is not valid in itself is not compared with the code.
+        for problem in privacy_manifest.format_problems(manifest) or privacy_manifest.usage_problems(manifest, used):
+            problems.append(f"[privacy] {rel}: {problem}")
+    return problems
+
+
 # ios.yml builds the sideload flavor on every push. The App Store secrets live in the same repository, so a step there that reads
 # one (or runs the signed build) needs the owner's explicit switch, and none of them may sit in a workflow- or job-wide `env:`.
 SIGNING_USE = re.compile(r'\bsecrets\.(?:ASC_\w+|APPSTORE_\w+|APPLE_TEAM_ID)\b|\bsecrets\s*\[|\btoJSON\(\s*secrets\b|\bsigned_build\.sh\b')
@@ -397,6 +451,7 @@ def run_checks(root=ROOT, contract=None, allow=None):
     problems += sideload_problems(root)
     problems += workflow_problems(root)
     problems += flavor_problems(root)
+    problems += privacy_problems(root)
     return problems
 
 

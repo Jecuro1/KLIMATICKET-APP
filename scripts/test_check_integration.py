@@ -1,6 +1,7 @@
 """Unit tests for scripts/check_integration.py (run by CI: python3 -m unittest discover -s scripts -p 'test_*.py')."""
 import importlib.util
 import os
+import plistlib
 import sys
 import tempfile
 import unittest
@@ -145,6 +146,9 @@ enum Notes {
     KB_FLAVOR_CONDITIONS: ""
 targets:
   KlimaBilanz:
+    sources:
+      - path: App/Sources
+      - path: App/Resources
     info:
       properties:
         NSLocationWhenInUseUsageDescription: "Text"
@@ -161,6 +165,8 @@ targets:
       base:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(KB_FLAVOR_CONDITIONS)"
   KlimaBilanzWidgets:
+    sources:
+      - path: Widgets/Resources   # a comment
     settings:
       base:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(KB_FLAVOR_CONDITIONS)"
@@ -175,6 +181,19 @@ targets:
     def sideload_tree(self, yml=None, entitlements=("com.apple.security.application-groups",)):
         self.write("project.yml", self.YML if yml is None else yml)
         self.write("App/Supporting/KlimaBilanz-Sideload.entitlements", self.entitlements(*entitlements))
+        self.write("Shared/Defaults.swift", "enum Defaults {\n    static let own = UserDefaults.standard\n}\n")
+        for folder in ("App/Resources", "Widgets/Resources"):
+            self.manifest(folder)
+
+    def manifest(self, folder, **changes):
+        """A valid privacy manifest for code that uses UserDefaults and nothing else."""
+        content = {"NSPrivacyTracking": False, "NSPrivacyCollectedDataTypes": [], "NSPrivacyAccessedAPITypes": [self.api("UserDefaults", "CA92.1")]}
+        content.update(changes)
+        self.write(f"{folder}/PrivacyInfo.xcprivacy", plistlib.dumps(content).decode())
+
+    @staticmethod
+    def api(category, *reasons):
+        return {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategory" + category, "NSPrivacyAccessedAPITypeReasons": list(reasons)}
 
     def test_a_tree_without_project_yml_is_not_checked(self):
         self.assertEqual(check.sideload_problems(self.repo), [])
@@ -311,6 +330,58 @@ let a = 3
                 found = self.problems()
                 self.assertEqual(len(found), 1, found)
                 self.assertIn(f"[flavor] project.yml: {name} needs SWIFT_ACTIVE_COMPILATION_CONDITIONS", found[0])
+
+    # --- the privacy manifests -----------------------------------------------------------------------------
+
+    def test_a_missing_or_broken_privacy_manifest_fails(self):
+        for folder in ("App/Resources", "Widgets/Resources"):
+            with self.subTest(folder=folder):
+                self.sideload_tree()
+                path = os.path.join(self.repo, folder, "PrivacyInfo.xcprivacy")
+                os.remove(path)
+                self.assertEqual(self.problems(), [f"[privacy] {folder}/PrivacyInfo.xcprivacy is missing – without it App Store Connect refuses the upload"])
+                self.write(f"{folder}/PrivacyInfo.xcprivacy", "<plist><dict>")
+                self.assertIn("not a property list", self.problems()[0])
+                self.manifest(folder, NSPrivacyTracking=True)
+                self.assertEqual(len(self.problems()), 1)
+                self.assertIn("NSPrivacyTracking", self.problems()[0])
+
+    def test_the_manifest_must_be_in_the_target(self):
+        self.sideload_tree(yml=self.YML.replace("      - path: Widgets/Resources   # a comment\n", ""))
+        found = self.problems()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("[privacy] project.yml: Widgets/Resources is in no target", found[0])
+
+    def test_an_api_without_a_reason_fails_where_it_is_linked(self):
+        uptime = "struct Speed {\n    let now = ProcessInfo.processInfo.systemUptime\n}\n"
+        cases = [("App/Sources/Use.swift", ["App/Resources"]), ("Widgets/Sources/Use.swift", ["Widgets/Resources"]),
+                 ("Shared/Use.swift", ["App/Resources", "Widgets/Resources"]),
+                 ("Packages/KlimaCore/Sources/KlimaCore/Use.swift", ["App/Resources", "Widgets/Resources"]),
+                 ("Packages/KlimaCloud/Sources/KlimaCloud/Use.swift", ["App/Resources"])]
+        for source, folders in cases:
+            with self.subTest(source=source):
+                self.sideload_tree()
+                self.write(source, uptime)
+                self.assertEqual(self.problems(), [f"[privacy] {folder}/PrivacyInfo.xcprivacy: SystemBootTime fehlt im Manifest, benutzt in "
+                                                   f"{source}:2 (systemUptime)" for folder in folders])
+                os.remove(os.path.join(self.repo, source))
+        self.write("App/Sources/Use.swift", uptime)
+        self.manifest("App/Resources", NSPrivacyAccessedAPITypes=[self.api("UserDefaults", "CA92.1"), self.api("SystemBootTime", "35F9.1")])
+        self.assertEqual(self.problems(), [])
+
+    def test_a_reason_for_an_api_nobody_uses_fails(self):
+        self.sideload_tree()
+        self.manifest("App/Resources", NSPrivacyAccessedAPITypes=[self.api("UserDefaults", "CA92.1"), self.api("DiskSpace", "E174.1")])
+        self.assertEqual(self.problems(), ["[privacy] App/Resources/PrivacyInfo.xcprivacy: DiskSpace steht im Manifest, wird aber nicht benutzt"])
+
+    def test_the_systems_defaults_are_not_read(self):
+        self.sideload_tree()
+        self.write("App/Sources/Use.swift", "struct Dump {\n    let all = UserDefaults.standard.dictionaryRepresentation()\n}\n")
+        found = self.problems()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("[privacy] App/Sources/Use.swift:2: dictionaryRepresentation()", found[0])
+        self.write("App/Sources/Use.swift", "// not dictionaryRepresentation(), and no systemUptime\nstruct Dump {\n}\n")
+        self.assertEqual(self.problems(), [])
 
     # --- the signing secrets switch nothing on in ios.yml ---------------------------------------------------
 

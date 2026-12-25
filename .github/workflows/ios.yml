@@ -284,9 +284,12 @@ jobs:
           (cd build/ipa && zip -qry -X "../../$IPA" Payload)
           unzip -Z1 "$IPA" > build/ipa-files.txt
           for F in Payload/KlimaBilanz.app/KlimaBilanz Payload/KlimaBilanz.app/Info.plist \
-                   Payload/KlimaBilanz.app/PlugIns/KlimaBilanzWidgets.appex/KlimaBilanzWidgets; do
+                   Payload/KlimaBilanz.app/PrivacyInfo.xcprivacy \
+                   Payload/KlimaBilanz.app/PlugIns/KlimaBilanzWidgets.appex/KlimaBilanzWidgets \
+                   Payload/KlimaBilanz.app/PlugIns/KlimaBilanzWidgets.appex/PrivacyInfo.xcprivacy; do
             grep -qx "$F" build/ipa-files.txt || { echo "::error::$F fehlt in der .ipa"; exit 1; }
           done
+          echo "Privacy manifests in der .ipa:"; grep 'PrivacyInfo\.xcprivacy$' build/ipa-files.txt
           ls -la dist
           shasum -a 256 "$IPA"
 

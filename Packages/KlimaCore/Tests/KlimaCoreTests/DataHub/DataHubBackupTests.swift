@@ -351,6 +351,32 @@ final class DataHubSettingsPolicyTests: XCTestCase {
         XCTAssertTrue(BackupSettingsPolicy.isDenied("radar.userID"))
     }
 
+    /// The app hands over its own settings only: read from its domain, every type as it was written, right after writing. CI runs this
+    /// on macOS too, against Apple's UserDefaults, where `dictionaryRepresentation()` would add the system's global domain.
+    func testOwnSettingsComeFromTheAppsDomain() throws {
+        let domain = "klimabilanz.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        XCTAssertEqual(BackupSettingsPolicy.own(in: defaults, domain: domain), [:], "a new domain is empty")
+        defaults.set("dark", forKey: "appearance")
+        defaults.set(false, forKey: "hapticsEnabled")
+        defaults.set(true, forKey: "autoUpdateCheck")
+        defaults.set(3, forKey: "dash.columns")
+        defaults.set(1.5, forKey: "radar.zoom")
+        defaults.set(["hero", "trips"], forKey: "dash.layout.v1")
+        defaults.set(Data([1, 2, 3]), forKey: "commute.settings.v1")
+        defaults.set("granted", forKey: "liveConsent")   // refused
+        defaults.set("x", forKey: "something.else")       // not on the list
+        XCTAssertEqual(BackupSettingsPolicy.own(in: defaults, domain: domain), [
+            "appearance": .string("dark"), "hapticsEnabled": .bool(false), "autoUpdateCheck": .bool(true), "dash.columns": .int(3),
+            "radar.zoom": .double(1.5), "dash.layout.v1": .strings(["hero", "trips"]), "commute.settings.v1": .data(Data([1, 2, 3])),
+        ])
+        XCTAssertEqual(defaults.persistentDomain(forName: domain)?.count, 9, "nothing from another domain")
+        defaults.removeObject(forKey: "appearance")
+        XCTAssertNil(BackupSettingsPolicy.own(in: defaults, domain: domain)["appearance"])
+        XCTAssertEqual(BackupSettingsPolicy.own(in: defaults, domain: domain + ".other"), [:])
+    }
+
     func testValuesRoundTripAndChanges() throws {
         let values: [String: BackupSettingValue] = ["a": .bool(true), "b": .int(7), "c": .double(0.25), "d": .string("x"),
                                                     "e": .strings(["1", "2"]), "f": .data(Data([0, 1, 2]))]

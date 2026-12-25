@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import QuartzCore
 import KlimaCore
 
 // MARK: settings – Manuell aktualisieren (docs/MANUAL_UPDATE.md)
@@ -370,7 +371,7 @@ private struct SpeedMeter {
 
     /// Returns the current rate once there is enough to say something sensible.
     mutating func add(bytes: Int64) -> Double? {
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = CACurrentMediaTime()
         samples.append((now, bytes))
         samples.removeAll { now - $0.time > 4 }
         guard let first = samples.first, now - first.time > 0.8, bytes - first.bytes > 200_000 else { return nil }
@@ -393,7 +394,7 @@ final class ManualUpdateSessionDelegate: NSObject, URLSessionDownloadDelegate, @
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = CACurrentMediaTime()
         guard now - lastProgress > 1.0 / 30 || totalBytesWritten == totalBytesExpectedToWrite else { return }
         lastProgress = now
         send(.progress(task: downloadTask.taskIdentifier, written: totalBytesWritten, expected: totalBytesExpectedToWrite))

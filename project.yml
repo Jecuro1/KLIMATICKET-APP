@@ -134,6 +134,7 @@ targets:
     sources:
       - path: Widgets/Sources
       - path: Shared
+      - path: Widgets/Resources   # its own PrivacyInfo.xcprivacy (scripts/privacy_manifest.py)
     info:
       path: Widgets/Supporting/Info.plist
       properties:

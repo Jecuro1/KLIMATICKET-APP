@@ -180,8 +180,9 @@ Dieselbe Fahrt (gleiche Strecke, gleiche Zeit) kommt nach dem Verwerfen nicht zu
   Änderung an dem, was gespeichert wird, ändert auch diesen Text.
 - **Mitteilungen:** „Fahrt erkannt?“ nennt in der Vorschau die beiden Haltestellen. Wo du Vorschauen verbirgst (Einstellungen ›
   Mitteilungen › Vorschauen), zeigt iOS stattdessen „Ein Fahrten-Vorschlag wartet in der Übersicht“ (`hiddenPreviewsBodyPlaceholder`).
-- Die App hat keine `PrivacyInfo.xcprivacy`; es gibt also nichts zu aktualisieren. Käme eine, müssten Standort (nicht verknüpft,
-  nicht für Tracking) und der Zugriff auf `UserDefaults` dort stehen.
+- **`PrivacyInfo.xcprivacy`** (App und Widgets, `scripts/privacy_manifest.py`): Die Erkennung braucht dort keinen eigenen Eintrag.
+  `UserDefaults` ist mit Grund angegeben. Der Standort steht nicht unter den erhobenen Daten, weil er das iPhone nicht verlässt;
+  „erhoben“ heißt bei Apple, dass Daten das Gerät verlassen und länger zugänglich bleiben, als die Anfrage braucht.
 - Der frühere Geofence-Schalter („Automatisch erkennen“, Schlüssel `detection.enabled`) gilt nicht mehr: Beim ersten Start
   werden seine Regionen beendet, offene Vorschläge wandern ins Postfach, und die neue Erkennung bleibt **aus**, bis du die
   Erklärung bestätigt hast.

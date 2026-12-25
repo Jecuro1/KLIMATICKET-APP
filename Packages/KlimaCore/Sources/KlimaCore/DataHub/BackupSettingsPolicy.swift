@@ -129,6 +129,17 @@ public enum BackupSettingsPolicy {
         return allowedKeys.contains(key) || allowedPrefixes.contains { key.hasPrefix($0) }
     }
 
+    /// The allowed settings an app wrote itself: `domain` is its own part of `defaults` (the bundle identifier for
+    /// `UserDefaults.standard`). Not `dictionaryRepresentation()`: that is every domain at once, the system's global one included, and
+    /// the reasons the app gives Apple for UserDefaults (PrivacyInfo.xcprivacy) do not cover reading what the system wrote.
+    public static func own(in defaults: UserDefaults, domain: String) -> [String: BackupSettingValue] {
+        var values: [String: BackupSettingValue] = [:]
+        for (key, value) in defaults.persistentDomain(forName: domain) ?? [:] where allows(key) {
+            values[key] = BackupSettingValue(plist: value)
+        }
+        return values
+    }
+
     /// A value that looks like a token (a JSON Web Token, a bearer string) is refused even under an allowed key.
     public static func looksSecret(_ value: BackupSettingValue) -> Bool {
         value.strings.contains { text in

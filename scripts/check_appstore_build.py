@@ -8,7 +8,8 @@
       [--allow-pending]                        leftovers of a compile-out that is still being built are warnings (PENDING below)
 
 What it checks, in the app and in every extension inside it:
-  · PrivacyInfo.xcprivacy at the root of the bundle
+  · PrivacyInfo.xcprivacy at the root of the bundle, valid, and naming exactly the required-reason APIs the binary uses
+    (scripts/privacy_manifest.py)
   · Info.plist: what the conditions rule out (scripts/appstore_plist.py), iPhone only, one version for app and extension
   · AppConfig.json: no address of a service the variant does not have
   · leftover texts: a phrase per feature that the conditions compile out, searched in the data of the binaries and in the text files of
@@ -25,9 +26,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import appstore_flavor  # noqa: E402
+import privacy_manifest  # noqa: E402
 
 APP_BUNDLE_ID = "com.knitelarlberg.klimabilanz"
-MANIFEST = "PrivacyInfo.xcprivacy"
+MANIFEST = privacy_manifest.MANIFEST
 
 # {condition: [(phrase, what it stands for)]}. A phrase counts only if a search can see it: Swift keeps a literal of up to 15 bytes inside
 # the machine code (`itms-beta://`, `ALTAppGroups`, `oebbIPH` are in no data section), so each phrase is part of a longer literal or
@@ -166,15 +168,33 @@ def bundles(app):
 
 
 def manifest_problems(bundle):
-    """Apple reads PrivacyInfo.xcprivacy at the root of each bundle with an executable; without it the upload is refused (ITMS-91053)."""
+    """Apple reads PrivacyInfo.xcprivacy at the root of each bundle with an executable; an API without a reason stops the upload
+    (ITMS-91053), and so does an invalid file (ITMS-91056)."""
     path = bundle.file(MANIFEST)
     if not os.path.exists(path):
         return [f"{bundle.name}: {MANIFEST} fehlt"]
     try:
-        with open(path, "rb") as f:
-            plistlib.load(f)
+        manifest = privacy_manifest.load(path)
     except Exception as error:
         return [f"{bundle.name}: {MANIFEST} ist keine Property List ({error})"]
+    problems = privacy_manifest.format_problems(manifest)
+    if not problems and os.path.isfile(bundle.executable):
+        with open(bundle.executable, "rb") as f:
+            used = privacy_manifest.used_in_binary(f.read())
+        problems = privacy_manifest.usage_problems(manifest, {category: ", ".join(names) for category, names in used.items()})
+    return [f"{bundle.name}/{MANIFEST}: {problem}" for problem in problems]
+
+
+def collected_data_hint(app, conditions):
+    """The manifest says that nothing is collected. With accounts or live data that has to change before a version is submitted."""
+    missing = [name for name, condition in (("Konten", "NOACCOUNTS"), ("Live-Daten", "NOLIVE")) if condition not in conditions]
+    try:
+        collected = privacy_manifest.load(app.file(MANIFEST)).get("NSPrivacyCollectedDataTypes")
+    except Exception:
+        return []
+    if missing and not collected:
+        return [f"{app.name}/{MANIFEST}: NSPrivacyCollectedDataTypes ist leer, die Variante hat aber {' und '.join(missing)} – "
+                "für interne Tester in Ordnung, vor einer Einreichung ergänzen (scripts/privacy_manifest.py)"]
     return []
 
 
@@ -362,7 +382,8 @@ def check(app, conditions, version=None, build=None, signed=False, app_group=Non
         problems = manifest_problems(bundle)
         errors += problems
         if not problems:
-            fine.append(f"{bundle.name}/{MANIFEST} ist da")
+            fine.append(f"{bundle.name}/{MANIFEST}: {privacy_manifest.describe(privacy_manifest.load(bundle.file(MANIFEST)))}")
+    warnings += collected_data_hint(found[0], conditions)
     problems = info_problems(found, conditions, version, build) + config_problems(found[0], conditions)
     errors += problems
     if not problems:

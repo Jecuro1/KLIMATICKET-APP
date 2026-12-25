@@ -87,7 +87,8 @@ enum DiagnosticsExport {
         let info = Bundle.main.infoDictionary ?? [:]
         let device = UIDevice.current
         let process = ProcessInfo.processInfo
-        var deviceInfo: [String: String] = [
+        // Not the free disk space: Apple wants a reason for reading it that the person sees in the report (PrivacyInfo.xcprivacy).
+        let deviceInfo: [String: String] = [
             "model": modelIdentifier(),
             "system": "\(device.systemName) \(device.systemVersion)",
             "memoryMB": "\(process.physicalMemory / 1_048_576)",
@@ -98,10 +99,6 @@ enum DiagnosticsExport {
             "reduceMotion": "\(UIAccessibility.isReduceMotionEnabled)",
             "contentSize": UIApplication.shared.preferredContentSizeCategory.rawValue,
         ]
-        if let attributes = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory()),
-           let free = attributes[.systemFreeSize] as? NSNumber {
-            deviceInfo["freeDiskMB"] = "\(free.int64Value / 1_048_576)"
-        }
         let appInfo: [String: String] = [
             "version": info["CFBundleShortVersionString"] as? String ?? "?",
             "build": info["CFBundleVersion"] as? String ?? "?",

@@ -185,15 +185,16 @@ enum BackupSettingsSnapshot {
     /// Look & Feel lives in the App Group (the widgets read it); everything else in the app's own defaults.
     nonisolated static func isGroupKey(_ key: String) -> Bool { key.hasPrefix("theme.") }
 
+    /// Every `theme.` key there is. Read by name: the group is shared, and this is all of it that belongs in a backup.
+    private nonisolated static let groupKeys = [AppearancePrefs.storageKey]
+
     /// This device's allowed settings. Never in screenshot or perf runs (their settings are not the person's).
     nonisolated static func current() -> [String: BackupSettingValue] {
         guard !LaunchMode.isSandboxed else { return [:] }
-        var values: [String: BackupSettingValue] = [:]
-        for (key, value) in UserDefaults.standard.dictionaryRepresentation() where !isGroupKey(key) && BackupSettingsPolicy.allows(key) {
-            if let setting = BackupSettingValue(plist: value) { values[key] = setting }
-        }
-        for (key, value) in AppGroup.defaults.dictionaryRepresentation() where isGroupKey(key) && BackupSettingsPolicy.allows(key) {
-            if let setting = BackupSettingValue(plist: value) { values[key] = setting }
+        var values = Bundle.main.bundleIdentifier.map { BackupSettingsPolicy.own(in: .standard, domain: $0) } ?? [:]
+        values = values.filter { !isGroupKey($0.key) }
+        for key in groupKeys {
+            values[key] = AppGroup.defaults.object(forKey: key).flatMap { BackupSettingValue(plist: $0) }
         }
         return BackupSettingsPolicy.filter(values).kept
     }

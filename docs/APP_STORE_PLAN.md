@@ -41,6 +41,20 @@ secret without that gate.
   is expected to refuse that (iPad multitasking wants all four orientations), and it would ask for iPad screenshots. The sideload build
   is unchanged.
 
+**T5 – privacy manifests.** `scripts/privacy_manifest.py` holds Apple's categories and reason codes (checked against Apple's pages on
+2026-12-25) and says what the app declares and why.
+- App: `UserDefaults` CA92.1 + 1C8F.1, `FileTimestamp` C617.1. Widgets: `UserDefaults` CA92.1 + 1C8F.1. Both: no tracking, no data collected.
+- Two corrections to the plan, from Apple's TN3181: with `NSPrivacyTracking` = false the key `NSPrivacyTrackingDomains` is left out, and a
+  category the app does not use is not declared. `SystemBootTime` had one user, the speed meter of „Manuell aktualisieren“, which now
+  uses `CACurrentMediaTime()` (same clock, not on Apple's list). So the manifest is right for every variant.
+- `freeDiskMB` is gone from the diagnostics file; a backup reads the app's own settings by domain (`BackupSettingsPolicy.own`) and the
+  App Group's `theme.v1` by name instead of `dictionaryRepresentation()`, which also returns what the system wrote.
+- **For every track:** a new use of an API on Apple's list (file dates, uptime, free disk space, active keyboards, UserDefaults) needs a reason
+  in the manifest of each bundle that links it. `check_integration.py` compares the source with the manifests in both directions, and
+  `check_appstore_build.py` compares the imports of the finished binaries.
+- **Before a version with accounts or live data is submitted**, `NSPrivacyCollectedDataTypes` needs entries (list in
+  `scripts/privacy_manifest.py`), and the App Privacy answers in App Store Connect have to match. `check_appstore_build.py` warns.
+
 # PART B: Implementation plan (trunk, small commits on main)
 
 ## 0. Cross-check results: corrections to the six audits
@@ -204,36 +218,8 @@ Build setting `KB_FLAVOR_CONDITIONS`. It is empty by default and fed into `SWIFT
   - the privacy label from audit 2
 
 ### T5: Privacy manifests and required-reason fixes (blocker for any upload)
-- **App/Resources/PrivacyInfo.xcprivacy:**
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>NSPrivacyTracking</key><false/>
-	<key>NSPrivacyTrackingDomains</key><array/>
-	<!-- v1 store build: no account, no live data → nothing collected. Accounts on: add EmailAddress, Name, UserID,
-	     PurchaseHistory, OtherUserContent, CoarseLocation (linked, AppFunctionality). Live data on: CoarseLocation (not linked). -->
-	<key>NSPrivacyCollectedDataTypes</key><array/>
-	<key>NSPrivacyAccessedAPITypes</key>
-	<array>
-		<dict>
-			<key>NSPrivacyAccessedAPIType</key><string>NSPrivacyAccessedAPICategoryUserDefaults</string>
-			<key>NSPrivacyAccessedAPITypeReasons</key><array><string>CA92.1</string><string>1C8F.1</string></array>
-		</dict>
-		<dict>
-			<key>NSPrivacyAccessedAPIType</key><string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
-			<key>NSPrivacyAccessedAPITypeReasons</key><array><string>C617.1</string></array>
-		</dict>
-		<dict>
-			<key>NSPrivacyAccessedAPIType</key><string>NSPrivacyAccessedAPICategorySystemBootTime</string>
-			<key>NSPrivacyAccessedAPITypeReasons</key><array><string>35F9.1</string></array>
-		</dict>
-	</array>
-</dict>
-</plist>
-```
-- **Widgets/Resources/PrivacyInfo.xcprivacy:** the same header; `NSPrivacyCollectedDataTypes` empty; a single UserDefaults entry with `CA92.1` and `1C8F.1`. The widget needs CA92.1 because Shared/AppGroup.swift:25 falls back to `.standard`.
+- **App/Resources/PrivacyInfo.xcprivacy** and **Widgets/Resources/PrivacyInfo.xcprivacy**: done, see "Done, and how the other tracks use
+  it". They differ from what was planned here: no `NSPrivacyTrackingDomains`, no `SystemBootTime`.
 - **Code fixes:**
   - delete DiagnosticsExport.swift:101-104 (`freeDiskMB`)
   - Backup+V3.swift:192/195 → `persistentDomain(forName:)`

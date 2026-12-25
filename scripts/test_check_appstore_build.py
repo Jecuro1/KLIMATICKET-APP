@@ -29,10 +29,16 @@ WIDGET_INFO = {
     "CFBundleIdentifier": "com.knitelarlberg.klimabilanz.widgets", "CFBundleExecutable": "KlimaBilanzWidgets",
     "CFBundleShortVersionString": "1.6.0", "CFBundleVersion": "734", "UIDeviceFamily": [1],
 }
+PRIVACY = {
+    "NSPrivacyTracking": False, "NSPrivacyCollectedDataTypes": [],
+    "NSPrivacyAccessedAPITypes": [{"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+                                   "NSPrivacyAccessedAPITypeReasons": ["CA92.1", "1C8F.1"]}],
+}
+IMPORTS = b"\0_OBJC_CLASS_$_NSUserDefaults\0_CACurrentMediaTime\0"   # what the binaries take from iOS
 CONFIG = {"apiBaseURL": "", "updateManifestURL": "", "tariffsURL": "https://example.org/tariffs.json", "liveConfigURL": ""}
 
 
-def macho(sections, symbols=b"", fat=False):
+def macho(sections, symbols=IMPORTS, fat=False):
     """A minimal arm64 Mach-O file: [(segment, section, bytes)] and a __LINKEDIT segment with `symbols`."""
     count = len(sections)
     commands = 72 * (count + 1) + 80 * count
@@ -59,7 +65,7 @@ class AppStoreBuildTests(unittest.TestCase):
         os.makedirs(self.widget)
         for folder, info in ((self.app, APP_INFO), (self.widget, WIDGET_INFO)):
             self.plist(folder, "Info.plist", info)
-            self.plist(folder, "PrivacyInfo.xcprivacy", {"NSPrivacyTracking": False})
+            self.plist(folder, "PrivacyInfo.xcprivacy", PRIVACY)
             self.write(folder, info["CFBundleExecutable"], macho([("__TEXT", "__cstring", b"Fahrt erfassen\0")]))
         self.write(self.app, "AppConfig.json", json.dumps(CONFIG).encode())
 
@@ -87,8 +93,8 @@ class AppStoreBuildTests(unittest.TestCase):
     def test_a_clean_store_build_passes(self):
         errors, warnings, fine = self.check(version="1.6.0", build="734")
         self.assertEqual((errors, warnings), ([], []))
-        self.assertIn("KlimaBilanz.app/PrivacyInfo.xcprivacy ist da", fine)
-        self.assertIn("KlimaBilanzWidgets.appex/PrivacyInfo.xcprivacy ist da", fine)
+        self.assertIn("KlimaBilanz.app/PrivacyInfo.xcprivacy: UserDefaults CA92.1 1C8F.1; erhobene Daten: keine", fine)
+        self.assertIn("KlimaBilanzWidgets.appex/PrivacyInfo.xcprivacy: UserDefaults CA92.1 1C8F.1; erhobene Daten: keine", fine)
 
     # --- privacy manifests ---------------------------------------------------------------------------------
 
@@ -103,6 +109,28 @@ class AppStoreBuildTests(unittest.TestCase):
                 self.write(folder, "PrivacyInfo.xcprivacy", b"<plist><dict>")
                 self.assertIn("ist keine Property List", self.errors()[0])
                 self.write(folder, "PrivacyInfo.xcprivacy", before)
+
+    def test_the_manifest_matches_the_binary(self):
+        text = ("__TEXT", "__cstring", b"Fahrt\0")
+        self.binary(text, symbols=IMPORTS + b"_NSFileSystemFreeSize\0")
+        self.assertEqual(self.errors(), ["KlimaBilanz.app/PrivacyInfo.xcprivacy: DiskSpace fehlt im Manifest, benutzt in NSFileSystemFreeSize"])
+        self.binary(text, ("__TEXT", "__objc_methname", b"init\0systemUptime\0"), folder=self.widget)
+        self.assertIn("KlimaBilanzWidgets.appex/PrivacyInfo.xcprivacy: SystemBootTime fehlt im Manifest, benutzt in systemUptime", self.errors())
+        self.binary(text, symbols=b"\0_CACurrentMediaTime\0")
+        self.assertIn("KlimaBilanz.app/PrivacyInfo.xcprivacy: UserDefaults steht im Manifest, wird aber nicht benutzt", self.errors())
+
+    def test_an_invalid_manifest_is_an_error(self):
+        self.plist(self.widget, "PrivacyInfo.xcprivacy", dict(PRIVACY, NSPrivacyTrackingDomains=[]))
+        found = self.errors()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("KlimaBilanzWidgets.appex/PrivacyInfo.xcprivacy: NSPrivacyTrackingDomains", found[0])
+
+    def test_accounts_and_live_data_ask_for_collected_data(self):
+        # Fine for the internal variant, but a hint before somebody submits such a build.
+        for conditions, names in (("APPSTORE NOACCOUNTS", "Live-Daten"), ("APPSTORE NOLIVE", "Konten"), ("APPSTORE", "Konten und Live-Daten")):
+            errors, warnings, _ = self.check(conditions)
+            self.assertEqual((errors, len(warnings)), ([], 1))
+            self.assertIn(f"die Variante hat aber {names} –", warnings[0])
 
     # --- Info.plist ----------------------------------------------------------------------------------------
 
@@ -189,7 +217,7 @@ class AppStoreBuildTests(unittest.TestCase):
 
     def test_only_loaded_data_counts(self):
         # The symbol table is stripped from an archive, and four letters in machine code are no text.
-        self.binary(("__TEXT", "__text", b"AltStore"), ("__DATA", "__bss", b"AltStore"), symbols=b"_$s11KlimaBilanz13AltStoreView\0")
+        self.binary(("__TEXT", "__text", b"AltStore"), ("__DATA", "__bss", b"AltStore"), symbols=IMPORTS + b"_$s11KlimaBilanz13AltStoreView\0")
         self.assertEqual(self.errors(), [])
         self.binary(("__TEXT", "__const", b"\0AltStoreView\0"), ("__DATA", "__data", b"SideStore"))
         self.assertEqual(len(self.errors()), 2)
