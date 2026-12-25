@@ -48,6 +48,11 @@ struct DataHubHero: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    private var whereabouts: String {
+        if syncsToAccount { return "Auf diesem iPhone und in deinem KlimaBilanz-Konto" }
+        return "Bleiben auf diesem iPhone, bis du sie teilst"
+    }
+
     private var days: [(day: Date, has: Bool)] {
         let calendar = Calendar.vienna
         let today = calendar.startOfDay(for: now)
@@ -74,7 +79,7 @@ struct DataHubHero: View {
                         .font(.system(.title3, design: .rounded, weight: .bold))
                         .foregroundStyle(Theme.textPrimary)
                         .accessibilityAddTraits(.isHeader)
-                    Text(syncsToAccount ? "Auf diesem iPhone und in deinem KlimaBilanz-Konto" : "Bleiben auf diesem iPhone, bis du sie teilst")
+                    Text(whereabouts)
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

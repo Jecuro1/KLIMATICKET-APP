@@ -1,0 +1,45 @@
+import Foundation
+import KlimaCore
+
+// MARK: appstore – the variants of the app (docs/APP_STORE_PLAN.md §1, scripts/appstore_flavor.py). The compile conditions take code
+// out; this file says what is left, so that a call site can ask instead of carrying an `#if` of its own.
+//   APPSTORE    distributed by Apple: no updater, no links to other stores, no official logos and Wappen
+//   NOACCOUNTS  no sign-in and no sync: everything stays on this iPhone
+// Without a condition – the sideload build – everything is there.
+
+enum AppFlavor {
+    /// What Einstellungen › Funktionen and the privacy overview may speak of (`FeatureContext.build`). A track that compiles more out
+    /// adds its part here.
+    static let features = storePart.union(accountPart)
+
+    private static let storePart = FeatureBuild.full
+
+    private static let accountPart = FeatureBuild.full
+    static let dataLoadedSymbol = "checkmark.icloud.fill"
+}
+
+// MARK: - Updates
+
+/// The app-level update sheet as the rest of the app sees it. In an App Store build iOS installs new versions by itself: there is no
+/// sheet that covers anything, and no manifest that names other addresses than the build does.
+extension AppState {
+    var isShowingUpdate: Bool { updates.isPresentingSheet }
+    /// This version is no longer supported: the sheet stays until the update is installed, nothing may close or cover it.
+    var isShowingRequiredUpdate: Bool { updates.isPresentingSheet && updates.isRequired }
+    /// The newest release: where the tariffs and the live configuration are.
+    var updateManifest: UpdateManifest? { updates.manifest }
+    func closeUpdateSheet() { updates.isPresentingSheet = false }
+}
+
+// MARK: - Konto
+
+/// Sign-in and sync as the rest of the app sees them.
+extension AppState {
+    /// The stored profile has been read (`AuthService.isLoaded`).
+    var isAccountLoaded: Bool { auth.isLoaded }
+    /// The build has a server to sign in to.
+    var hasCloud: Bool { auth.isCloudAvailable }
+    var isSignedIn: Bool { auth.isSignedIn }
+    /// The rows of this iPhone are synced with a cloud account.
+    var syncsToAccount: Bool { (auth.profile?.isCloud ?? false) && auth.isCloudAvailable }
+}

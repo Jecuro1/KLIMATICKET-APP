@@ -86,6 +86,8 @@ final class AppState {
     let settings: AppSettings
     let auth: AuthService
     let sync: SyncService
+    /// Every local row is being replaced or deleted (RootView shows a placeholder).
+    let replacement = LocalDataReplacement()
     let updates: UpdateService
     let tariffs: TariffService
     let notifications: NotificationService
@@ -127,7 +129,7 @@ final class AppState {
         let initialCatalog = tariffs.currentCatalog()
         self.catalog = initialCatalog
         self.auth = AuthService(config: AppConfig.shared)
-        self.sync = SyncService(config: AppConfig.shared)
+        self.sync = SyncService(config: AppConfig.shared, replacement: replacement)
         self.updates = UpdateService(config: AppConfig.shared)
         self.notifications = NotificationService()
         self.detection = TripDetectionService()
@@ -204,10 +206,10 @@ final class AppState {
         }
         let task = Task { @MainActor in
             defer { self.remoteRefresh = nil }
-            if await self.tariffs.refreshIfNeeded(manifestHint: self.updates.manifest) { self.reloadCatalog() }
+            if await self.tariffs.refreshIfNeeded(manifestHint: self.updateManifest) { self.reloadCatalog() }
             await self.refreshRelationPack(force: false)   // MARK: tarifstand – at most once per 24 h, only when newer
             await self.updates.checkIfDue(force: false)
-            await self.live.refreshConfigIfDue(manifest: self.updates.manifest)   // MARK: planner
+            await self.live.refreshConfigIfDue(manifest: self.updateManifest)   // MARK: planner
         }
         remoteRefresh = task
         await task.value
@@ -250,15 +252,15 @@ final class AppState {
     /// already open keeps its (unsaved) input, and a required update is never covered.
     func presentAddTripFromOutside(_ draft: TripDraft = TripDraft()) {
         guard tripDraft == nil, pendingOutsideDraft == nil else { return }
-        if updates.isPresentingSheet && updates.isRequired { return }
-        guard isShowingSettings || isShowingAchievements || updates.isPresentingSheet else {
+        if isShowingRequiredUpdate { return }
+        guard isShowingSettings || isShowingAchievements || isShowingUpdate else {
             tripDraft = draft
             return
         }
         pendingOutsideDraft = draft
         isShowingSettings = false
         isShowingAchievements = false
-        updates.isPresentingSheet = false
+        closeUpdateSheet()
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))   // the sheet's dismissal (same delay as FavoritesManagerView)
             if self.tripDraft == nil, let pending = self.pendingOutsideDraft { self.tripDraft = pending }

@@ -23,32 +23,16 @@ struct RootView: View {
         Group {
             if let screen = LaunchMode.screenshotScreen {
                 ScreenshotRouter(screen: screen)
-            } else if app.sync.isReplacingLocalData {
-                // Every local row is being replaced (account data, "Alles löschen"): no screen may still hold one of
-                // them – SwiftData traps when a view reads a deleted model (SyncService.performLocalDataReplacement).
-                DataReplacementView()
-                    .transition(.opacity)
-            } else if !app.settings.onboardingCompleted || tickets.isEmpty {
-                if app.auth.isLoaded {
-                    OnboardingFlow()
-                        .transition(.opacity.combined(with: .scale(scale: 1.02)))
-                } else {
-                    // The welcome step decides once whether you are signed in: wait the moment the Keychain read
-                    // takes (off the main thread, see AuthService) under the welcome sky.
-                    AmbientBackground(style: colorScheme == .dark ? .onboarding : .standard, glow: 0.95)
-                }
             } else {
-                MainTabView()
-                    .id(app.settings.look.revision)   // MARK: themes – Look & Feel applied: every tab is built again (cross-fade)
-                    .transition(.opacity)
+                content
             }
         }
         .appearanceSwitchHost()   // MARK: themes – Farbe, Bewegung, Zahlen switch once Einstellungen has closed
         .environment(\.ambientSkyPaused, isCoveredByAppSheet)
         .animation(MotionPolicy.isStatic ? nil : .smooth(duration: 0.5), value: app.settings.onboardingCompleted)   // MARK: review-themes
         // MARK: global – the placeholder cross-fades in and out (it used to cut). The fade-out is over long before the
-        // rows are replaced (SyncService waits 0,35 s), so no fading screen reads a deleted model.
-        .animation(MotionPolicy.isStatic ? nil : Motion.crossfade, value: app.sync.isReplacingLocalData)
+        // rows are replaced (LocalDataReplacement waits 0,35 s), so no fading screen reads a deleted model.
+        .animation(MotionPolicy.isStatic ? nil : Motion.crossfade, value: app.replacement.isRunning)
         .sheet(item: $app.tripDraft) { draft in
             TripEditorView(draft: draft)
                 .viaScreenshotTypeSize()   // MARK: via – addTripViaAX
@@ -96,11 +80,11 @@ struct RootView: View {
             if !covered { updateAccountSwitchAlert(afterDismissal: true) }
         }
         .onChange(of: tickets.isEmpty, initial: true) { _, isEmpty in
-            // Tickets came from the account (reinstall, new iPhone): the setup is done – onboarding would add a second
-            // ticket starting today. finish() sets the flag in the same turn as its ticket, so this skips it.
+            // Tickets came from the account (reinstall, new iPhone) or from a backup loaded on the welcome page: the setup is done –
+            // onboarding would add a second ticket starting today. finish() sets the flag in the same turn as its ticket, so this skips it.
             guard !isEmpty, !app.settings.onboardingCompleted, !LaunchMode.isSandboxed else { return }
             app.settings.onboardingCompleted = true
-            app.showToast("checkmark.icloud.fill", "Willkommen zurück", "Deine Daten wurden geladen")
+            app.showToast(AppFlavor.dataLoadedSymbol, "Willkommen zurück", "Deine Daten wurden geladen")
         }
         .onChange(of: app.auth.phase) { old, new in
             // Signed in during onboarding (welcome step): fetch the account's data right away (see above).
@@ -187,9 +171,33 @@ struct RootView: View {
         .onAppear { LaunchTrace.mark("root.appear") }
     }
 
+    /// The placeholder while data is replaced, the onboarding, or the tabs.
+    @ViewBuilder
+    private var content: some View {
+        if app.replacement.isRunning {
+            // Every local row is being replaced (account data, "Alles löschen"): no screen may still hold one of
+            // them – SwiftData traps when a view reads a deleted model (LocalDataReplacement).
+            DataReplacementView()
+                .transition(.opacity)
+        } else if !app.settings.onboardingCompleted || tickets.isEmpty {
+            if app.isAccountLoaded {
+                OnboardingFlow()
+                    .transition(.opacity.combined(with: .scale(scale: 1.02)))
+            } else {
+                // The welcome step decides once whether you are signed in: wait the moment the Keychain read
+                // takes (off the main thread, see AuthService) under the welcome sky.
+                AmbientBackground(style: colorScheme == .dark ? .onboarding : .standard, glow: 0.95)
+            }
+        } else {
+            MainTabView()
+                .id(app.settings.look.revision)   // MARK: themes – Look & Feel applied: every tab is built again (cross-fade)
+                .transition(.opacity)
+        }
+    }
+
     /// One of the app-level sheets is up (RootView's own, or Einstellungen / Gipfelbuch, presented by a tab).
     private var isCoveredByAppSheet: Bool {
-        app.tripDraft != nil || app.isShowingSettings || app.isShowingAchievements || app.updates.isPresentingSheet
+        app.tripDraft != nil || app.isShowingSettings || app.isShowingAchievements || app.isShowingUpdate
             || app.yearReviewRequest != nil   // MARK: yearreview – the story's cover
     }
 

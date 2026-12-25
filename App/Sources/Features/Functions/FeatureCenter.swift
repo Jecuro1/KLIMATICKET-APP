@@ -62,7 +62,8 @@ final class FeatureCenter {
             .autoBackup: AutoBackupService.shared.isEnabled,
         ]
         wrapped.merge(demoWrapped) { _, demo in demo }
-        return FeatureContext(wrapped: wrapped, live: liveState(app.live), notificationsBlocked: notificationsBlocked)
+        return FeatureContext(wrapped: wrapped, live: liveState(app.live), notificationsBlocked: notificationsBlocked,
+                              build: AppFlavor.features)   // MARK: appstore
     }
 
     /// Reads the notice permission (never asks; screenshot and perf runs keep „not blocked“).
@@ -107,7 +108,9 @@ final class FeatureCenter {
         case .livePrices: app.live.setPricesEnabled(on)
         case .assistant: s.localAIEnabled = on
         case .haptics: s.hapticsEnabled = on
-        case .officialLogos: LogoPackStore.shared.userEnabled = on
+        case .officialLogos:
+            LogoPackStore.shared.userEnabled = on
+            break
         case .renewalReminders:
             guard s.renewalRemindersEnabled != on else { return }
             s.renewalRemindersEnabled = on

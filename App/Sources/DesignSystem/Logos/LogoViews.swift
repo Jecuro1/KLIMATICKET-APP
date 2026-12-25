@@ -38,7 +38,7 @@ struct StateMarkW: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(SpokenLabels.stateMark(state.rawValue)))
         } else {
-            StateMark(state: state, style: style == .full ? .full : .compact)
+            own
         }
     }
 
@@ -47,6 +47,11 @@ struct StateMarkW: View {
         case .asset(let name): Image(name)           // exact-size PNG (14 / 18 pt), never tinted or clipped
         case .pack(let ui): Image(uiImage: ui)
         }
+    }
+
+    /// The own blaze in the state's colours.
+    private var own: some View {
+        StateMark(state: state, style: style == .full ? .full : .compact)
     }
 }
 

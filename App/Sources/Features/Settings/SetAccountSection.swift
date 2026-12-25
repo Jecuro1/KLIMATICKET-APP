@@ -1,10 +1,10 @@
 import SwiftUI
 import SwiftData
-import UIKit
 import KlimaCore
 
-/// Profile card + "Konto" section: identity, provider, storage, sync status, sign-in, cloud setup.
-/// Sign-out and account deletion live in their own section at the end of the list (`SetSignOutSection`).
+/// Profile card + "Konto" section: identity, provider, storage, sync status, sign-in, cloud setup (not in a store build: there the
+/// server is part of the build or there is none). Sign-out and account deletion live in their own section at the end of the list
+/// (`SetSignOutSection`).
 struct SetAccountSection: View {
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
@@ -30,6 +30,9 @@ struct SetAccountSection: View {
     }
 
     private var hasAccountRows: Bool { profile != nil || !app.auth.isCloudAvailable }
+
+    /// The profile on this iPhone could sign in.
+    private var canConnect: Bool { app.auth.isCloudAvailable || (profile?.provider == .local && AppConfig.supportsNativeAppleSignIn) }
 
     /// Without the Cloudflare backend only native Sign in with Apple (signed builds) works – the web flows all need the cloud.
     private var canSignIn: Bool { app.auth.isCloudAvailable || AppConfig.supportsNativeAppleSignIn }
@@ -68,10 +71,10 @@ struct SetAccountSection: View {
 
     @ViewBuilder
     private var accountRows: some View {
-        if let profile {
+        if profile != nil {
             if isCloudActive {
                 SetSyncRows()
-            } else if app.auth.isCloudAvailable || (profile.provider == .local && AppConfig.supportsNativeAppleSignIn) {
+            } else if canConnect {
                 connectRow
                 if showsConnect {
                     AuthButtonStack(onSignedIn: didSignIn)
@@ -257,18 +260,6 @@ private struct SetSyncRows: View {
 
 // MARK: - Profile card
 
-/// Background of the profile card row: the same calm `Theme.surface` as every other group (one surface language
-/// per screen), lit only by a faint glacier glow behind the avatar so the card still reads as the screen's hero.
-private struct SetProfileCardBackground: View {
-    var body: some View {
-        ZStack {
-            Theme.surface
-            RadialGradient(colors: [Theme.glacier.opacity(0.11), Theme.glacier.opacity(0)],
-                           center: UnitPoint(x: 0.1, y: 0.18), startRadius: 0, endRadius: 210)
-        }
-    }
-}
-
 private struct SetProfileCard: View {
     var profile: UserProfile?
     var isCloudActive: Bool
@@ -363,47 +354,6 @@ private struct SetProfileCard: View {
     }
 }
 
-/// Initials on the brand gradient (glacier → dusk → alpenglow), like the dashboard avatar.
-private struct SetAvatar: View {
-    var initials: String?
-    var size: CGFloat
-
-    var body: some View {
-        // Signing in: the gradient blooms in behind the placeholder and the initials pop in (`.pop`); signing out
-        // reverses it. Cross-fades under Reduce Motion.
-        ZStack {
-            Circle().fill(Theme.surfaceSecondary)
-            if initials != nil {
-                Circle()
-                    .fill(LinearGradient(colors: [Theme.glacier, Theme.dusk, Theme.alpenglow],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .environment(\.colorScheme, .light)
-                    .motionTransition(.opacity.combined(with: .scale(scale: 0.4)))
-            }
-            Circle()
-                .fill(RadialGradient(colors: [Color.white.opacity(0.38), Color.white.opacity(0)],
-                                     center: .topLeading, startRadius: 0, endRadius: size))
-            if let initials {
-                Text(initials)
-                    .font(.system(size: size * 0.36, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-                    .motionTransition(.pop)
-            } else {
-                Image(systemName: "person.fill")
-                    .font(.system(size: size * 0.42, weight: .medium))
-                    .foregroundStyle(Theme.textSecondary)
-                    .motionTransition(.pop)
-            }
-        }
-        .frame(width: size, height: size)
-        .overlay { Circle().strokeBorder(Color.white.opacity(0.55), lineWidth: 1) }
-        .shadow(color: Theme.dusk.opacity(initials == nil ? 0 : 0.32), radius: 10, y: 5)
-        .accessibilityHidden(true)
-    }
-}
-
 private struct SetProviderBadge: View {
     var provider: AuthProvider
 
@@ -430,68 +380,6 @@ private struct SetProviderBadge: View {
         case .microsoft: MicrosoftLogo(size: 11)
         case .local: Image(systemName: "iphone")
         }
-    }
-}
-
-/// "KLIMATICKET Ö KLASSIK · NOCH 143 TAGE" + "73 % amortisiert · 87 Fahrten · 612 kg CO₂ gespart".
-private struct SetProfileStats: View {
-    var snapshot: AnalyticsSnapshot
-
-    private var summary: SavingsSummary { snapshot.summary }
-
-    private var caption: String {
-        let remaining = summary.daysRemaining > 0 ? "noch \(Format.days(summary.daysRemaining))" : "abgelaufen"
-        return "\(snapshot.ticket.name) · \(remaining)"
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Kicker(text: caption)
-                .lineLimit(2)
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: Theme.Spacing.s) { items }
-                VStack(alignment: .leading, spacing: Theme.Spacing.s) { items }
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    /// The card's hero figure (amortisiert) counts in once when Settings opens; the others roll on every change
-    /// (a trip logged from a widget while Settings is open, a restored backup).
-    @ViewBuilder
-    private var items: some View {
-        stat("amortisiert", Theme.accentText) {
-            // The final figure reserves the width: the row never re-lays out (or flips to the stacked layout) while
-            // the count runs.
-            Text(Format.percent(summary.amortizedFraction))
-                .hidden()
-                .overlay(alignment: .leading) {
-                    CountUpText(value: summary.amortizedFraction, delay: 0.15) { Format.percent($0) }
-                }
-        }
-        stat("Fahrten", Theme.textPrimary) {
-            Text(Format.number(Double(summary.tripCount)))
-                .numericValue(Double(summary.tripCount))
-        }
-        stat("CO₂ gespart", Theme.positiveText) {
-            Text(Format.kg(summary.co2SavedKg))
-                .numericValue(summary.co2SavedKg)
-        }
-    }
-
-    private func stat<Value: View>(_ label: String, _ color: Color, @ViewBuilder value: () -> Value) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            value()
-                .font(Theme.Typography.numberSmall)
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

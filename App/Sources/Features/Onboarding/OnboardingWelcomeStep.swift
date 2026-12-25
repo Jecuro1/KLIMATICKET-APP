@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UniformTypeIdentifiers
 import KlimaCore
 
 /// Step 1 – brand moment: summit scene with glass chips, "Hat sich dein Ticket schon rentiert?", page dots, sign-in

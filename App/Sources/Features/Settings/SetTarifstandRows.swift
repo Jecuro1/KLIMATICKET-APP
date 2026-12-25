@@ -51,7 +51,7 @@ struct SetTarifstandRows: View {
     }
 
     private var hasSource: Bool {
-        app.tariffs.tariffsURL(manifestHint: app.updates.manifest) != nil
+        app.tariffs.tariffsURL(manifestHint: app.updateManifest) != nil
     }
 
     /// The arrows turn while it runs; the result (word, symbol, one haptic) stays in the row until the next check.

@@ -105,14 +105,14 @@ enum DiagnosticsExport {
             "bundleID": Bundle.main.bundleIdentifier ?? "?",
             "launchMode": LaunchMode.isPerf ? "perf" : (LaunchMode.isScreenshot ? "screenshot" : "standard"),
         ]
+        let account = ["cloudSignedIn": "\(app.auth.isSignedIn)"]
         let settings: [String: String] = [
             "appearance": app.settings.appearance.rawValue,
             "haptics": "\(app.settings.hapticsEnabled)",
             "autoUpdateCheck": "\(app.settings.autoUpdateCheck)",
             "renewalReminders": "\(app.settings.renewalRemindersEnabled)",
-            "cloudSignedIn": "\(app.auth.isSignedIn)",
             "hangWatchdog": "\(DiagnosticsService.shared.isWatchdogEnabled)",
-        ]
+        ].merging(account) { own, _ in own }
         return DiagnosticsExportContext(app: appInfo, device: deviceInfo, settings: settings,
                                         dataCounts: ["trips": trips, "tickets": tickets, "favorites": favorites])
     }

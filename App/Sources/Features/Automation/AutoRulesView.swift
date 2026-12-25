@@ -309,9 +309,11 @@ struct AutoRulesView: View {
             }
             .listRowBackground(Theme.surface)
         } footer: {
-            SetFooter(text: "Regeln, Protokoll und was sie sich merken liegen nur auf diesem iPhone. Nichts davon wird synchronisiert.")
+            SetFooter(text: "Regeln, Protokoll und was sie sich merken liegen nur auf diesem iPhone." + Self.notSynced)
         }
     }
+
+    private static let notSynced = " Nichts davon wird synchronisiert."
 
     private var logSubtitle: String {
         guard let last = store.log.entries.first else { return "Noch nichts – hier steht, was zuletzt passiert ist" }

@@ -46,11 +46,9 @@ final class SyncService {
     var isPaused: Bool { pendingAccountSwitch != nil }
     /// The server rejected this app version (`426`); an app update is needed before sync works again.
     private(set) var requiresAppUpdate = false
-    /// True while every local row is replaced wholesale ("Durch Daten des Kontos ersetzen", "Alles löschen" on this
-    /// iPhone). RootView shows a placeholder meanwhile, so no screen still holds a model that is about to be deleted.
-    private(set) var isReplacingLocalData = false
 
     private let client: CloudAPIClient?
+    private let replacement: LocalDataReplacement
     private let defaults = UserDefaults.standard
     private var isRunning = false
     private var rerunRequested = false
@@ -58,7 +56,8 @@ final class SyncService {
     static let pageSize = CloudAPIClient.pullMaxLimit
     static let maxPages = 4000
 
-    init(config: AppConfig) {
+    init(config: AppConfig, replacement: LocalDataReplacement) {
+        self.replacement = replacement
         if let client = config.cloudClient {
             self.client = client
             state = .idle
@@ -115,7 +114,7 @@ final class SyncService {
         do {
             guard client != nil, let uid = auth.session?.user.id.lowercased(), pendingAccountSwitch == nil,
                   SyncOwnerStore.owner(defaults)?.userID == uid else {
-                try await performLocalDataReplacement {
+                try await replacement.perform {
                     try deleteAllLocalData(context)
                     try context.save()
                 }
@@ -146,16 +145,6 @@ final class SyncService {
             state = .failed(Self.message(for: error))
             return false
         }
-    }
-
-    /// Runs `replace` (synchronous: delete, insert, save) only after the UI dropped every screen that could still hold
-    /// one of the rows about to be deleted – a pushed TripDetailView keeps its `TripEntity`, and SwiftData traps when a
-    /// view reads a deleted model.
-    func performLocalDataReplacement(_ replace: () throws -> Void) async rethrows {
-        isReplacingLocalData = true
-        defer { isReplacingLocalData = false }
-        try? await Task.sleep(for: .milliseconds(350))   // RootView swaps MainTabView for a placeholder meanwhile
-        try replace()
     }
 
     // MARK: Run loop
@@ -324,7 +313,7 @@ final class SyncService {
                 if context.hasChanges { try context.save() }
             }
             if mode == .replaceLocal {
-                try await performLocalDataReplacement {
+                try await replacement.perform {
                     // The account may also change while the screens are reset.
                     guard auth.session?.user.id.lowercased() == uid else { throw SyncAbort.accountChanged }
                     try deleteAllLocalData(context)

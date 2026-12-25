@@ -26,11 +26,15 @@ public struct FeatureContext: Equatable, Sendable {
     // MARK: review-funktionen – iOS refuses this app's notices (Einstellungen › Mitteilungen in iOS): a feature that only
     // speaks through notices is on, but nothing arrives – its status line says so instead of a plain „an“.
     public var notificationsBlocked: Bool
+    /// MARK: appstore – what this build contains: a missing feature is off, listed nowhere and counted nowhere.
+    public var build: FeatureBuild
 
-    public init(wrapped: [FeatureID: Bool] = [:], live: FeatureLiveState = .ready, notificationsBlocked: Bool = false) {
+    public init(wrapped: [FeatureID: Bool] = [:], live: FeatureLiveState = .ready, notificationsBlocked: Bool = false,
+                build: FeatureBuild = .full) {
         self.wrapped = wrapped
         self.live = live
         self.notificationsBlocked = notificationsBlocked
+        self.build = build
     }
 }
 
@@ -76,9 +80,10 @@ public struct FeatureHiddenNote: Equatable, Sendable, Identifiable {
 }
 
 public enum FeatureGate {
-    /// The feature's own switch: the hub override or default, or the wrapped value from the context.
+    /// The feature's own switch: the hub override or default, or the wrapped value from the context. Off when the build lacks it.
     public static func ownSwitch(_ id: FeatureID, settings: FeatureSettings, context: FeatureContext) -> Bool {
-        settings.hubSwitch(id) ?? context.wrapped[id] ?? false
+        guard context.build.contains(id) else { return false }   // MARK: appstore
+        return settings.hubSwitch(id) ?? context.wrapped[id] ?? false
     }
 
     /// Whether the Offline-Modus switches the feature off (it uses live data itself or needs a feature that does).
@@ -150,7 +155,7 @@ public enum FeatureGate {
 
     /// One note per hidden entry point, in registry order („Zug-Radar ist aus – der Radar-Knopf im Fahrplan ist ausgeblendet.“).
     public static func hiddenNotes(settings: FeatureSettings, context: FeatureContext) -> [FeatureHiddenNote] {
-        FeatureRegistry.all.compactMap { descriptor in
+        context.build.features.compactMap { descriptor in
             guard let entry = descriptor.hiddenEntry,
                   let reason = status(descriptor.id, settings: settings, context: context).offReason else { return nil }
             let text: String
@@ -182,8 +187,8 @@ public enum FeatureGate {
         }
     }
 
-    /// How many features are on, of all.
+    /// How many features are on, of all in this build.
     public static func onCount(settings: FeatureSettings, context: FeatureContext) -> Int {
-        FeatureID.allCases.filter { isOn($0, settings: settings, context: context) }.count
+        context.build.features.filter { isOn($0.id, settings: settings, context: context) }.count
     }
 }

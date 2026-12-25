@@ -116,7 +116,7 @@ struct DashAvatarButton: View {
                         .minimumScaleFactor(0.6)
                         .padding(4)
                 } else {
-                    Image(systemName: "person.fill")
+                    Image(systemName: Self.placeholder)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.white)
                 }
@@ -140,10 +140,13 @@ struct DashAvatarButton: View {
             }
         }
         .motionAnimation(Motion.bouncy, value: hasUpdate)
-        .accessibilityLabel("Einstellungen")
         .accessibilityValue(hasUpdate ? "Neue Version verfügbar" : "")
-        .accessibilityHint(isSignedIn ? "Angemeldet – Konto, Bewertung und Daten" : "Konto, Bewertung und Daten")
+        .accessibilityLabel("Einstellungen")
+        .accessibilityHint(hint)
     }
+
+    private static let placeholder = "person.fill"
+    private var hint: String { isSignedIn ? "Angemeldet – Konto, Bewertung und Daten" : "Konto, Bewertung und Daten" }
 
     /// "Lena Hofer" → "LH" (first letters of the first two name parts).
     static func initials(from name: String) -> String? {

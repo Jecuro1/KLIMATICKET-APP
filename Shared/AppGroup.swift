@@ -6,7 +6,8 @@ import Foundation
 ///   • AltStore writes the real groups into the Info.plist key `ALTAppGroups`.
 ///   • SideStore (and Sideloadly) do NOT – but the provisioning profile they embed in the app and in every
 ///     extension (`embedded.mobileprovision`) lists the real group in its entitlements.
-/// App Store / TestFlight builds keep the original group (`KBAppGroup` in Info.plist).
+/// App Store / TestFlight builds keep the original group (`KBAppGroup` in Info.plist); the store variants look for nothing else
+/// (`#if APPSTORE`, docs/APP_STORE_PLAN.md, T2).
 ///
 /// Candidates, in order: (a) `ALTAppGroups` entry matching our base group, (b) matching group from the
 /// embedded provisioning profile, (c) `KBAppGroup` / built-in default, then any other group we were given.

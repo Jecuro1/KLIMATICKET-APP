@@ -9,14 +9,21 @@ import KlimaCore
 struct DataHubRestoreSheet: View {
     let preview: DataHubRestorePreview
     /// CI scene backupPreviewAX5Mid: opens scrolled to the change bars (`// MARK: review-daten`).
-    var screenshotScrollsToChanges = false
+    let screenshotScrollsToChanges: Bool
 
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
-    @State private var includeSettings = false
+    @State private var includeSettings: Bool
     @State private var isRestoring = false
     @State private var failure: String?
+
+    init(preview: DataHubRestorePreview, screenshotScrollsToChanges: Bool = false) {
+        self.preview = preview
+        self.screenshotScrollsToChanges = screenshotScrollsToChanges
+        // On an iPhone without data (welcome page) the file's settings replace nothing: they come along unless switched off.
+        _includeSettings = State(initialValue: !preview.hasDataHere)
+    }
 
     private var hasWork: Bool { preview.diff.changes > 0 || (includeSettings && !preview.settingsChanges.isEmpty) }
 
@@ -30,10 +37,12 @@ struct DataHubRestoreSheet: View {
                             .id(ChangesAnchor.changes)
                         if !preview.settingsChanges.isEmpty { settingsCard }
                         fileCard
-                        Text(BackupDiff.rule + " Vorher legt KlimaBilanz eine Sicherung in Dateien an.")
-                            .font(.footnote)
-                            .foregroundStyle(Theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if preview.hasDataHere {
+                            Text(BackupDiff.rule + " Vorher legt KlimaBilanz eine Sicherung in Dateien an.")
+                                .font(.footnote)
+                                .foregroundStyle(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     .padding(.horizontal, Theme.Spacing.screen)
                     .padding(.top, Theme.Spacing.s)
@@ -114,6 +123,8 @@ struct DataHubRestoreSheet: View {
         .reveal(order: 1)
     }
 
+    private static let settingsNote = "Gilt ab dem nächsten Start der App. Anmeldung und Live-Daten-Zustimmung bleiben, wie sie auf diesem iPhone sind."
+
     private var settingsCard: some View {
         GlassCard(padding: Theme.Spacing.m) {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
@@ -128,7 +139,7 @@ struct DataHubRestoreSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Text("Gilt ab dem nächsten Start der App. Anmeldung und Live-Daten-Zustimmung bleiben, wie sie auf diesem iPhone sind.")
+                Text(Self.settingsNote)
                     .font(.footnote)
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

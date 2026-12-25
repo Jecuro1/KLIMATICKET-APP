@@ -168,15 +168,15 @@ final class DelayDiaryLink {
     func open(closing app: AppState, afterSheet: Bool = false) {
         guard DelayDiaryRelease.isLive, !isPresented, app.tripDraft == nil, app.yearReviewRequest == nil,
               app.settings.onboardingCompleted || LaunchMode.isSandboxed else { return }
-        if app.updates.isPresentingSheet && app.updates.isRequired { return }
-        guard afterSheet || app.isShowingSettings || app.isShowingAchievements || app.updates.isPresentingSheet
+        if app.isShowingRequiredUpdate { return }
+        guard afterSheet || app.isShowingSettings || app.isShowingAchievements || app.isShowingUpdate
                 || TimeBalanceLink.shared.isPresented else {
             isPresented = true
             return
         }
         app.isShowingSettings = false
         app.isShowingAchievements = false
-        app.updates.isPresentingSheet = false
+        app.closeUpdateSheet()
         TimeBalanceLink.shared.isPresented = false
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))   // the sheet's dismissal animation (as for klimabilanz://year)

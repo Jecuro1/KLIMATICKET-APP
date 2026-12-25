@@ -138,15 +138,16 @@ public enum DirectInstall {
         kind == .adHoc && bundleIdentifier == expected
     }
 
-    /// `itms-services://?action=download-manifest&url=…` for an https manifest URL (iOS refuses anything else).
-    public static func link(manifestURL: String?) -> URL? {
+    /// `prefix` with the escaped https manifest URL behind it (iOS refuses anything else). The scheme of the install link is the app's
+    /// (`DirectInstallLink`): the packages know no variants, and an App Store build must not carry it (docs/APP_STORE_PLAN.md, T2).
+    public static func link(prefix: String, manifestURL: String?) -> URL? {
         guard let manifestURL, let url = URL(string: manifestURL), url.scheme?.lowercased() == "https", url.host != nil else {
             return nil
         }
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: "&=+?#")
         guard let encoded = manifestURL.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
-        return URL(string: "itms-services://?action=download-manifest&url=" + encoded)
+        return URL(string: prefix + encoded)
     }
 }
 

@@ -11,13 +11,16 @@ extension Copy {
         ("Linienverläufe, Skigebiete, Lifte, Barrierefreiheit, Orte", "© OpenStreetMap-Mitwirkende, ODbL 1.0 (openstreetmap.org/copyright)"),
         ("Ausstattung an Haltestellen", PlaceCopy.facilitySource),
         ("Gemeinden und Bezirke", "Statistik Austria, Gemeinden 01.01.2026 (CC BY 4.0)"),
-        ("Zeichen, Logos und Wappen", PlaceCopy.marksNote),
+        (PlaceCopy.marksTitle, PlaceCopy.marksNote),
     ]
 }
 
 enum PlaceCopy {
+    static let marksTitle = "Zeichen, Logos und Wappen"
     /// Names, logos and Landeswappen (LOGO_SPEC §4.4 footer, §5 Impressum).
-    static let marksNote = "Skigebiets-, Regions-, Verbund- und Betreibernamen dienen nur der Ortsangabe; es besteht keine Verbindung zu den Betreibern. Logos sind Marken ihrer jeweiligen Inhaber und werden nur zur Ortsangabe gezeigt. Landeswappen sind amtliche Werke und dienen nur der geografischen Zuordnung. KlimaBilanz ist kein Angebot der Länder, der Republik, der KlimaTicket-Betreiber, der Skigebiete oder Tourismusverbände."
+    static let marksNote = "Skigebiets-, Regions-, Verbund- und Betreibernamen dienen nur der Ortsangabe; es besteht keine Verbindung zu den Betreibern. Logos sind Marken ihrer jeweiligen Inhaber und werden nur zur Ortsangabe gezeigt. Landeswappen sind amtliche Werke und dienen nur der geografischen Zuordnung. " + noOffer
+
+    private static let noOffer = "KlimaBilanz ist kein Angebot der Länder, der Republik, der KlimaTicket-Betreiber, der Skigebiete oder Tourismusverbände."
 
     /// Names only (no official logos or Wappen on screen).
     static let namesNote = "Skigebiets-, Regions-, Verbund- und Betreibernamen dienen nur der Ortsangabe; es besteht keine Verbindung zu den Betreibern. Farben und Symbole sind eigene Gestaltung."

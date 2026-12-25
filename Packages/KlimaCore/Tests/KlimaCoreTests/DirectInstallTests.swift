@@ -27,27 +27,30 @@ final class DirectInstallTests: XCTestCase {
         XCTAssertFalse(DirectInstall.replacesInPlace(kind: .adHoc, bundleIdentifier: nil, expected: bundle))
     }
 
+    /// What the app hands in (App/Sources/Services/DirectInstallLink.swift) – the scheme is not in the package.
+    private let prefix = "itms-services://?action=download-manifest&url="
+
     func testItmsServicesLink() throws {
         let manifest = "https://github.com/Jecuro1/KLIMATICKET-APP/releases/download/v1.2.3/manifest.plist"
-        let link = try XCTUnwrap(DirectInstall.link(manifestURL: manifest))
+        let link = try XCTUnwrap(DirectInstall.link(prefix: prefix, manifestURL: manifest))
         XCTAssertEqual(link.scheme, "itms-services")
         XCTAssertEqual(link.absoluteString,
                        "itms-services://?action=download-manifest&url=https://github.com/Jecuro1/KLIMATICKET-APP/releases/download/v1.2.3/manifest.plist")
         let query = try XCTUnwrap(URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems)
         XCTAssertEqual(query.first(where: { $0.name == "url" })?.value, manifest)
         // A manifest URL with its own query must not leak into the itms-services query.
-        let signed = try XCTUnwrap(DirectInstall.link(manifestURL: "https://api.example.at/v1/ota/v1.2.3/manifest.plist?x=1&y=2"))
+        let signed = try XCTUnwrap(DirectInstall.link(prefix: prefix, manifestURL: "https://api.example.at/v1/ota/v1.2.3/manifest.plist?x=1&y=2"))
         let items = try XCTUnwrap(URLComponents(url: signed, resolvingAgainstBaseURL: false)?.queryItems)
         XCTAssertEqual(items.map(\.name), ["action", "url"])
         XCTAssertEqual(items.last?.value, "https://api.example.at/v1/ota/v1.2.3/manifest.plist?x=1&y=2")
     }
 
     func testOnlyHttpsManifests() {
-        XCTAssertNil(DirectInstall.link(manifestURL: nil))
-        XCTAssertNil(DirectInstall.link(manifestURL: ""))
-        XCTAssertNil(DirectInstall.link(manifestURL: "http://example.com/manifest.plist"))
-        XCTAssertNil(DirectInstall.link(manifestURL: "itms-services://?action=download-manifest&url=x"))
-        XCTAssertNil(DirectInstall.link(manifestURL: "https:///manifest.plist"))
+        XCTAssertNil(DirectInstall.link(prefix: prefix, manifestURL: nil))
+        XCTAssertNil(DirectInstall.link(prefix: prefix, manifestURL: ""))
+        XCTAssertNil(DirectInstall.link(prefix: prefix, manifestURL: "http://example.com/manifest.plist"))
+        XCTAssertNil(DirectInstall.link(prefix: prefix, manifestURL: "itms-services://?action=download-manifest&url=x"))
+        XCTAssertNil(DirectInstall.link(prefix: prefix, manifestURL: "https:///manifest.plist"))
     }
 
     func testManifestFieldDecodesAndStaysOptional() throws {

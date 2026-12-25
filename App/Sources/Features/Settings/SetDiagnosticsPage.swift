@@ -269,6 +269,8 @@ struct SetDiagnosticsPage: View {
 
     // MARK: Share & settings
 
+    private static let leftOut = "keine Strecken, Namen oder Kontodaten"
+
     private var shareSection: some View {
         Section {
             Group {
@@ -309,7 +311,7 @@ struct SetDiagnosticsPage: View {
         } header: {
             SetSectionHeader(title: "Teilen")
         } footer: {
-            SetFooter(text: "Alles bleibt auf deinem iPhone – nichts wird automatisch gesendet. Die Datei enthält Abstürze, Hänger, die zuletzt geöffneten Bildschirme, Gerätemodell und iOS-Version und nur die Anzahl deiner Fahrten – keine Strecken, Namen oder Kontodaten. Berichte von iOS kommen nur, wenn „Mit App-Entwickler:innen teilen“ aktiv ist (Einstellungen › Datenschutz & Sicherheit › Analyse & Verbesserungen), meist beim nächsten Start.")
+            SetFooter(text: "Alles bleibt auf deinem iPhone – nichts wird automatisch gesendet. Die Datei enthält Abstürze, Hänger, die zuletzt geöffneten Bildschirme, Gerätemodell und iOS-Version und nur die Anzahl deiner Fahrten – \(Self.leftOut). Berichte von iOS kommen nur, wenn „Mit App-Entwickler:innen teilen“ aktiv ist (Einstellungen › Datenschutz & Sicherheit › Analyse & Verbesserungen), meist beim nächsten Start.")
         }
     }
 

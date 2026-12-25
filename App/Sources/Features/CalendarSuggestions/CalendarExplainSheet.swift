@@ -13,6 +13,8 @@ struct CalendarExplainSheet: View {
     /// What iOS already allows: the line under the button says whether iOS will ask at all.
     var access: CalendarAccess = .notDetermined
 
+    private static let staysHere = "Nichts davon geht an einen Server, in eine KI, in eine Statistik oder in die Cloud-Synchronisierung."
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
@@ -26,7 +28,7 @@ struct CalendarExplainSheet: View {
                     block(symbol: "lock.fill", tint: Theme.pine, title: "Was gelesen und was gespeichert wird",
                           lines: ["Wir lesen nur Titel, Ort und Zeit deiner Termine, nur auf diesem iPhone, nur während die App offen ist.",
                                   "Gespeichert werden keine Titel und keine Ortsangaben. Für „Kein Zug“ und „Später“ merkt sich die App nur einen Prüfwert des Termins (höchstens 60 Tage), für „Warst du gefahren?“ den erkannten Bahnhof und die Uhrzeit, bis zwei Tage danach.",
-                                  "Nichts davon geht an einen Server, in eine KI, in eine Statistik oder in die Cloud-Synchronisierung."])
+                                  Self.staysHere])
                         .reveal(order: 2)
                     block(symbol: "tram.fill", tint: Theme.dusk, title: "Wann die ÖBB gefragt werden",
                           lines: ["Erst wenn du bei einem Vorschlag „Verbindung suchen“ tippst – und nur, wenn du Live-Daten erlaubt hast. Dann gehen zwei Bahnhöfe und eine Uhrzeit an die ÖBB-Fahrplanauskunft, nie der Termin."])

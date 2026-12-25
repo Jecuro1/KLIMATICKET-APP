@@ -148,12 +148,12 @@ struct SetDataSection: View {
             let ok = await repo.deleteAllDataEverywhere()
             isDeleting = false
             app.isShowingSettings = false
-            if ok {
-                app.showToast("trash.fill", "Alle Daten gelöscht", "Bereit für dein nächstes Ticket")
-            } else {
+            guard ok else {
                 app.showToast("icloud.slash", "Auf diesem iPhone gelöscht", "Die Cloud wird beim nächsten Sync bereinigt",
                               haptic: .warning)
+                return
             }
+            app.showToast("trash.fill", "Alle Daten gelöscht", "Bereit für dein nächstes Ticket")
         }
     }
 }

@@ -102,7 +102,7 @@ extension AppState {
     /// Looks for a newer tariffs document, then for a newer relation pack. `force` is the button: it ignores the 12-hour and
     /// 24-hour limits, never the rule that only a newer version is installed.
     func checkTariffs(force: Bool) async -> TarifCheckResult {
-        let outcome = await tariffs.refresh(manifestHint: updates.manifest, force: force)
+        let outcome = await tariffs.refresh(manifestHint: updateManifest, force: force)
         if outcome == .installed { reloadCatalog() }
         let pack = await refreshRelationPack(force: force)
 
@@ -127,7 +127,7 @@ extension AppState {
     @discardableResult
     func refreshRelationPack(force: Bool) async -> (outcome: RelationPackUpdater.Outcome, startsOn: String?) {
         let (bundled, versionInUse) = await relationsHolder.snapshot()
-        let result = await relationPacks.refresh(catalog: catalog, tariffsURL: tariffs.tariffsURL(manifestHint: updates.manifest),
+        let result = await relationPacks.refresh(catalog: catalog, tariffsURL: tariffs.tariffsURL(manifestHint: updateManifest),
                                                  bundled: bundled, versionInUse: versionInUse, force: force)
         var startsOn: String?
         if let table = result.table {

@@ -25,7 +25,12 @@ struct DataHubView: View {
     private var service: AutoBackupService { .shared }
 
     /// MARK: review-daten – the same rule as Einstellungen › Konto: a cloud profile with the backend configured syncs the rows.
-    private var syncsToAccount: Bool { (app.auth.profile?.isCloud ?? false) && app.auth.isCloudAvailable }
+    private var syncsToAccount: Bool { app.syncsToAccount }
+
+    private var privacyNote: String {
+        if syncsToAccount { return DataHubText.privacySynced }
+        return DataHubText.privacy
+    }
 
     private var counts: DataHubCounts {
         DataHubCounts(trips: DataHubCounts.tripCount(journeys: trips.map(\.journeyID)), tickets: tickets.count,
@@ -40,7 +45,7 @@ struct DataHubView: View {
                         .reveal(order: 0)
                         .listRowBackground(Theme.surface)
                 } footer: {
-                    SetFooter(text: syncsToAccount ? DataHubText.privacySynced : DataHubText.privacy)
+                    SetFooter(text: privacyNote)
                 }
                 exportSection
                 backupSection

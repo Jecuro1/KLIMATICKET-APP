@@ -390,7 +390,7 @@ struct TarifCheckButton: View {
 
     /// Builds without an online source (local builds) have nothing to ask: the button says so instead of failing.
     private var hasSource: Bool {
-        LaunchMode.isScreenshot || app.tariffs.tariffsURL(manifestHint: app.updates.manifest) != nil
+        LaunchMode.isScreenshot || app.tariffs.tariffsURL(manifestHint: app.updateManifest) != nil
     }
 
     var body: some View {

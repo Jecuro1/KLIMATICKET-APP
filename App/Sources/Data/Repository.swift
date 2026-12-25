@@ -296,7 +296,7 @@ struct Repository {
     // MARK: Bulk
 
     /// Local-only wipe (no cloud account, or sync not configured). Object by object (not the batch delete, which
-    /// bypasses the registered models that live views hold); call it inside `SyncService.performLocalDataReplacement`
+    /// bypasses the registered models that live views hold); call it inside `LocalDataReplacement.perform`
     /// so no screen still shows one of them.
     func deleteAllData() {
         for e in (try? context.fetch(FetchDescriptor<TripEntity>())) ?? [] { context.delete(e) }
@@ -327,16 +327,16 @@ struct Repository {
     /// (the tombstones stay hidden on the device and the next sync uploads them).
     @discardableResult
     func deleteAllDataEverywhere() async -> Bool {
-        guard app.auth.isSignedIn, app.auth.isCloudAvailable else {
-            await app.sync.performLocalDataReplacement { deleteAllData() }
-            return true
+        if app.auth.isSignedIn, app.auth.isCloudAvailable {
+            let ok = await app.sync.deleteAllDataEverywhere(context: context, auth: app.auth)
+            deleteDeviceOnlyData()
+            commit(sync: false)
+            app.settings.selectedTicketID = nil
+            refreshWidgets()
+            return ok
         }
-        let ok = await app.sync.deleteAllDataEverywhere(context: context, auth: app.auth)
-        deleteDeviceOnlyData()
-        commit(sync: false)
-        app.settings.selectedTicketID = nil
-        refreshWidgets()
-        return ok
+        await app.replacement.perform { deleteAllData() }
+        return true
     }
 
     // MARK: settings – "Demo-Daten entfernen"

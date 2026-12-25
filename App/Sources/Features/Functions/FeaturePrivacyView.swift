@@ -39,7 +39,7 @@ struct FeaturePrivacyView: View {
         List {
             heroSection
             countersSection
-            ForEach(Array(FeaturePrivacy.recipients().enumerated()), id: \.element.id) { index, entry in
+            ForEach(Array(FeaturePrivacy.recipients(in: AppFlavor.features).enumerated()), id: \.element.id) { index, entry in
                 recipientSection(entry, header: index == 0 ? "Wer was bekommt" : nil)
             }
             localSection.id("local")
@@ -115,7 +115,7 @@ struct FeaturePrivacyView: View {
         } header: {
             SetSectionHeader(title: "Live-Zähler dieser Sitzung")
         } footer: {
-            SetFooter(text: FeaturePrivacy.counterHonesty + " " + FeaturePrivacy.counterLifetime)
+            SetFooter(text: FeaturePrivacy.counterHonesty(in: AppFlavor.features) + " " + FeaturePrivacy.counterLifetime)
         }
     }
 
@@ -187,12 +187,13 @@ struct FeaturePrivacyView: View {
         // MARK: review-funktionen – without an account the server still gets its settings request at launch; the live
         // configuration comes with the consent even while „Automatisch prüfen“ is off (FeaturePrivacy, Linux tests)
         case .cloud:
-            let state = FeaturePrivacy.cloudState(configured: app.auth.isCloudAvailable, signedIn: app.auth.isSignedIn,
+            let state = FeaturePrivacy.cloudState(configured: app.hasCloud, signedIn: app.isSignedIn,
                                                   logosOn: LogoPackStore.shared.userEnabled)
             return (state.text, FeatureStatusTone(state.activity))
         case .github:
             let state = FeaturePrivacy.githubState(autoCheck: s.autoUpdateCheck, offlineMode: center.offlineMode,
-                                                   liveConsent: app.live.consent == .granted && !app.live.isDemo)
+                                                   liveConsent: app.live.consent == .granted && !app.live.isDemo,
+                                                   in: AppFlavor.features)
             return (state.text, FeatureStatusTone(state.activity))
         case .appleMaps:
             return ("wenn eine Karte zu sehen ist", .on)
@@ -204,9 +205,10 @@ struct FeaturePrivacyView: View {
     // MARK: Local
 
     private var localSection: some View {
-        Section {
+        let local = FeaturePrivacy.localFeatures(in: AppFlavor.features)
+        return Section {
             AutoFlowLayout(spacing: Theme.Spacing.xs, lineSpacing: Theme.Spacing.xs) {
-                ForEach(FeaturePrivacy.localFeatures) { id in
+                ForEach(local) { id in
                     HStack(spacing: 5) {
                         Image(systemName: id.symbol).font(.caption.weight(.semibold)).foregroundStyle(id.tint)
                         Text(id.title).font(.footnote.weight(.medium)).foregroundStyle(Theme.textPrimary)
@@ -218,7 +220,7 @@ struct FeaturePrivacyView: View {
             }
             .padding(.vertical, Theme.Spacing.xxs)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Nur auf dem iPhone: " + FeaturePrivacy.localFeatures.map(\.title).joined(separator: ", "))
+            .accessibilityLabel("Nur auf dem iPhone: " + local.map(\.title).joined(separator: ", "))
             .listRowBackground(Theme.surface)
         } header: {
             SetSectionHeader(title: "Bleibt auf dem iPhone")

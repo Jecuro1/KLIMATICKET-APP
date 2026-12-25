@@ -43,15 +43,15 @@ extension AppState {
     func presentYearReview(year: Int? = nil, ticket: TicketPeriod? = nil, startsOnTicketYear: Bool = false,
                            source: YearReviewRequest.Source = .link) {
         guard yearReviewRequest == nil, tripDraft == nil, settings.onboardingCompleted || LaunchMode.isSandboxed else { return }
-        if updates.isPresentingSheet && updates.isRequired { return }
+        if isShowingRequiredUpdate { return }
         let request = YearReviewRequest(year: year, ticket: ticket, startsOnTicketYear: startsOnTicketYear, source: source)
-        guard isShowingSettings || isShowingAchievements || updates.isPresentingSheet else {
+        guard isShowingSettings || isShowingAchievements || isShowingUpdate else {
             yearReviewRequest = request
             return
         }
         isShowingSettings = false
         isShowingAchievements = false
-        updates.isPresentingSheet = false
+        closeUpdateSheet()
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))   // the sheet's dismissal animation
             if self.yearReviewRequest == nil, self.tripDraft == nil { self.yearReviewRequest = request }

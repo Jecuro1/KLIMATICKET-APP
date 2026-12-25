@@ -152,7 +152,8 @@ private struct FeatureMosaicTile: View {
 
 // MARK: - Offline-Modus
 
-/// One switch for every live request and the automatic update check, with exactly what it stops and what it does not.
+/// One switch for every live request (and the automatic update check, where the build has one), with exactly what it stops and what it
+/// does not.
 struct FeatureOfflineCard: View {
     @Binding var isOn: Bool
 
@@ -160,20 +161,26 @@ struct FeatureOfflineCard: View {
     @Environment(AppState.self) private var app
 
     /// MARK: review-funktionen – with a server in the build its settings keep coming at launch; the card says so.
-    private var keeps: String { FeaturePrivacy.offlineKeeps(cloudConfigured: app.auth.isCloudAvailable) }
+    private var keeps: String { FeaturePrivacy.offlineKeeps(cloudConfigured: app.hasCloud, in: AppFlavor.features) }
+    /// MARK: appstore – only what this build could ask.
+    private var stops: [String] { FeaturePrivacy.offlineStops(in: AppFlavor.features) }
+
+    private var offSubtitle: String {
+        "Keine Live-Daten, keine automatische Update-Prüfung"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             Toggle(isOn: $isOn) {
                 SetRowLabel(title: "Offline-Modus",
-                            subtitle: isOn ? "An – KlimaBilanz fragt nichts live ab" : "Keine Live-Daten, keine automatische Update-Prüfung",
+                            subtitle: isOn ? "An – KlimaBilanz fragt nichts live ab" : offSubtitle,
                             symbol: isOn ? "wifi.slash" : "wifi", tint: isOn ? Theme.dawn : Theme.glacier)
                     .setSymbolOnEnable(isOn)
             }
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 Kicker(text: isOn ? "Gestoppt" : "Stoppt")
                     .contentTransition(.opacity)
-                ForEach(FeaturePrivacy.offlineStops, id: \.self) { line in
+                ForEach(stops, id: \.self) { line in
                     HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
                         Image(systemName: isOn ? "xmark.circle.fill" : "xmark.circle")
                             .foregroundStyle(isOn ? Theme.summitText : Theme.textTertiary)
@@ -202,7 +209,7 @@ struct FeatureOfflineCard: View {
     }
 
     private var accessibilityText: String {
-        (isOn ? "Gestoppt: " : "Stoppt: ") + FeaturePrivacy.offlineStops.joined(separator: "; ") + ". " + keeps
+        (isOn ? "Gestoppt: " : "Stoppt: ") + stops.joined(separator: "; ") + ". " + keeps
     }
 }
 

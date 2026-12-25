@@ -17,6 +17,8 @@ struct DataHubRestorePreview: Identifiable {
     var settingsChanges: [String]
     var settings: [String: BackupSettingValue]
     var isFromNewerApp: Bool
+    /// Something is on this iPhone already: the restore merges, and a safety copy comes first. False on the welcome page.
+    var hasDataHere = true
 }
 
 enum DataHubRestore {
@@ -57,7 +59,7 @@ enum DataHubRestore {
             title: title, data: data, details: DataHubFolder.details(of: data),
             diff: BackupDiff.make(file: Backup.stamps(of: file), current: current),
             settingsChanges: LaunchMode.isSandboxed ? Array(settings.keys).sorted() : BackupSettingsSnapshot.changes(in: settings),
-            settings: settings, isFromNewerApp: inspection.isFromNewerApp))
+            settings: settings, isFromNewerApp: inspection.isFromNewerApp, hasDataHere: !Backup.counts(context: context).isEmpty))
     }
 
     enum Outcome: Equatable {
@@ -129,7 +131,7 @@ enum DataHubRestore {
         case "defaultTravelClass": "Klasse"
         case "homeStationID": "Heimatbahnhof"
         case "hapticsEnabled": "Haptik"
-        case "autoUpdateCheck": "Update-Prüfung"
+        case "autoUpdateCheck": autoCheckTitle
         case "renewalRemindersEnabled": "Verlängerungs-Erinnerung"
         case "weeklySummaryEnabled": "Wochenrückblick"
         case "localAIEnabled": "KI auf dem Gerät"
@@ -146,6 +148,11 @@ enum DataHubRestore {
             else if key.hasPrefix("dash.") || key.hasPrefix("goals.") { "Übersicht" }
             else { key }
         }
+    }
+
+    /// „Automatisch prüfen“: the tariffs, and in the sideload build the app itself.
+    private static var autoCheckTitle: String {
+        "Update-Prüfung"
     }
 
     /// „Look & Feel, Zug-Radar, Pendeln“ – each group once.

@@ -56,6 +56,8 @@ struct AppConfig: Decodable, Sendable {
     var remoteTariffs: URL? { tariffsURL.isEmpty ? nil : URL(string: tariffsURL) }
     var remoteLiveConfig: URL? { liveConfigURL.isEmpty ? nil : URL(string: liveConfigURL) }   // MARK: planner
 
+    static let urlScheme = "klimabilanz"
+
     /// HTTP client of the cloud backend (nil without `apiBaseURL`). Auth and sync share one URLSession.
     var cloudClient: CloudAPIClient? {
         api.map { CloudAPIClient(baseURL: $0, transport: Self.cloudTransport, appVersion: Self.appVersion,
@@ -64,7 +66,6 @@ struct AppConfig: Decodable, Sendable {
 
     private static let cloudTransport = URLSessionTransport()
 
-    static let urlScheme = "klimabilanz"
     static let authCallback = "klimabilanz://auth-callback"
 
     /// Native Sign in with Apple is only possible in signed builds with the capability (CI sets KB_NATIVE_APPLE_SIGNIN=YES).
@@ -77,15 +78,17 @@ struct AppConfig: Decodable, Sendable {
 }
 
 /// Launch-argument driven modes used by CI to capture screenshots with demo data.
+/// MARK: appstore – the Release build of a store variant has none of them: `#if DEBUG || !APPSTORE` also takes the scenes
+/// (`ScreenshotRouter`) and the performance runs out. A Debug build of a variant keeps them, for its own screenshots.
 enum LaunchMode {
     static var screenshotScreen: String? { UserDefaults.standard.string(forKey: "KBScreenshot") }
-    static var isScreenshot: Bool { screenshotScreen != nil }
     static var useDemoData: Bool { UserDefaults.standard.bool(forKey: "KBDemo") }
 
     // MARK: Diagnostics
     /// `-KBPerf YES`: CI performance tests (KlimaBilanzPerfTests) – the normal tab interface with in-memory demo data
     /// (`-KBPerfTrips <n>` adds n synthetic trips), no network, no sync, no permission prompts, animations on.
     static var isPerf: Bool { UserDefaults.standard.bool(forKey: "KBPerf") }
+    static var isScreenshot: Bool { screenshotScreen != nil }
     /// Screenshot or performance run: isolated in-memory data, no side effects.
     static var isSandboxed: Bool { isScreenshot || isPerf }
 }

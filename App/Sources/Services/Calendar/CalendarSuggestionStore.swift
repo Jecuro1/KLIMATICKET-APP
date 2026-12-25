@@ -137,14 +137,14 @@ final class CalendarSuggestionStore {
     func openSettingsFromLink(closing app: AppState, afterSheet: Bool = false) {
         guard !showsSettingsSheet, app.tripDraft == nil, app.yearReviewRequest == nil,
               app.settings.onboardingCompleted || LaunchMode.isSandboxed else { return }
-        if app.updates.isPresentingSheet && app.updates.isRequired { return }
-        guard afterSheet || app.isShowingSettings || app.isShowingAchievements || app.updates.isPresentingSheet else {
+        if app.isShowingRequiredUpdate { return }
+        guard afterSheet || app.isShowingSettings || app.isShowingAchievements || app.isShowingUpdate else {
             showsSettingsSheet = true
             return
         }
         app.isShowingSettings = false
         app.isShowingAchievements = false
-        app.updates.isPresentingSheet = false
+        app.closeUpdateSheet()
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))   // the sheet's dismissal animation (as for klimabilanz://timebalance)
             if app.tripDraft == nil, app.yearReviewRequest == nil { showsSettingsSheet = true }

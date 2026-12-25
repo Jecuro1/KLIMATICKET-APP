@@ -32,10 +32,13 @@ enum Copy {
     KlimaBilanz ist ein unabhängiges Projekt und steht in keiner Verbindung zur One Mobility GmbH, zur ÖBB oder zu Verkehrsverbünden. „KlimaTicket“ ist eine Marke der jeweiligen Inhaber:innen. Alle Preise und Schätzungen ohne Gewähr – maßgeblich sind die offiziellen Tarife.
     """
 
-    static let privacy = """
-    Deine Daten gehören dir. Ohne Konto bleiben alle Fahrten ausschließlich auf deinem iPhone. Mit Konto werden sie verschlüsselt (TLS) in deine persönliche Cloud-Datenbank synchronisiert, auf die nur du Zugriff hast. Es gibt kein Tracking, keine Werbung und keine Weitergabe an Dritte.
+    private static let privacyData = "Deine Daten gehören dir. Ohne Konto bleiben alle Fahrten ausschließlich auf deinem iPhone. Mit Konto werden sie verschlüsselt (TLS) in deine persönliche Cloud-Datenbank synchronisiert, auf die nur du Zugriff hast. Es gibt kein Tracking, keine Werbung und keine Weitergabe an Dritte."
+    private static let privacyCopies = "nur auf dem Gerät, nicht im Export, nicht in der Cloud und nicht im iOS-Backup"
 
-    Standort: Die nächste Haltestelle wird aus deinem Standort berechnet und nicht gespeichert. „Fahrt aufzeichnen“ nutzt den genauen Standort nur, solange du aufzeichnest, und hält die Punkte nur im Arbeitsspeicher; gespeichert wird allein der Fahrtvorschlag (Haltestellen, Zeiten, eine Skizze ohne Koordinaten). Der Aussteige-Wecker nutzt den Standort nur auf dem iPhone, solange ein Wecker scharf ist, und speichert ihn nicht. Nur wenn du die Hintergrund-Erkennung (Beta) einschaltest, merkt sich dein iPhone grobe Standortpunkte und Aufenthalte höchstens 36 Stunden – nur auf dem Gerät, nicht im Export, nicht in der Cloud und nicht im iOS-Backup. Sie werden gelöscht, wenn du über eine Fahrt entscheidest, wenn du die Erkennung ausschaltest und mit „Alle Standortdaten löschen“ (Einstellungen › Fahrten erkennen). Das Erkennungs-Protokoll (Haltestellennamen, Zeiten, Gründe, keine Koordinaten) bleibt höchstens 14 Tage auf dem iPhone, Fahrtvorschläge nach deiner Entscheidung 90 Tage.
+    static let privacy = """
+    \(privacyData)
+
+    Standort: Die nächste Haltestelle wird aus deinem Standort berechnet und nicht gespeichert. „Fahrt aufzeichnen“ nutzt den genauen Standort nur, solange du aufzeichnest, und hält die Punkte nur im Arbeitsspeicher; gespeichert wird allein der Fahrtvorschlag (Haltestellen, Zeiten, eine Skizze ohne Koordinaten). Der Aussteige-Wecker nutzt den Standort nur auf dem iPhone, solange ein Wecker scharf ist, und speichert ihn nicht. Nur wenn du die Hintergrund-Erkennung (Beta) einschaltest, merkt sich dein iPhone grobe Standortpunkte und Aufenthalte höchstens 36 Stunden – \(privacyCopies). Sie werden gelöscht, wenn du über eine Fahrt entscheidest, wenn du die Erkennung ausschaltest und mit „Alle Standortdaten löschen“ (Einstellungen › Fahrten erkennen). Das Erkennungs-Protokoll (Haltestellennamen, Zeiten, Gründe, keine Koordinaten) bleibt höchstens 14 Tage auf dem iPhone, Fahrtvorschläge nach deiner Entscheidung 90 Tage.
 
     Live-Daten: Wenn du sie aktivierst, fragt dein iPhone Fahrplan und Preise direkt bei der ÖBB und der Verkehrsauskunft Österreich ab. Dabei werden die gesuchten Haltestellen und Zeiten übertragen, für „In der Nähe“ auch dein auf rund 100 m gerundeter Standort; ein erkannter Fahrtvorschlag kann – wenn du es nicht abschaltest – einmal den Fahrplan zwischen den beiden Haltestellen abfragen (Namen und Uhrzeit, nie dein Standort). KlimaBilanz selbst erhält diese Daten nicht.
     """
@@ -61,11 +64,10 @@ enum Copy {
          "Du kannst Mitfahrende bei einer Fahrt notieren. In die Amortisation fließt standardmäßig nur deine eigene Fahrt ein."),
         ("Was passiert nach Ablauf meines Tickets?",
          "Lege einfach das Folgeticket an. Deine bisherigen Jahre bleiben im Verlauf erhalten – inklusive Bilanz."),
-        ("Wie aktualisiert sich die App?",
-         // Channel-neutral on purpose: this FAQ also ships in App Store/TestFlight builds, where App Review objects to
-         // naming alternative app marketplaces (Guideline 2.3.10). The AltStore/SideStore hint is `Updates.footerSource`.
-         "Neue Versionen werden automatisch erkannt – ein Tipp, und die App ist aktuell. Wo du aktualisierst, zeigt dir Einstellungen › Updates. Ticketpreise aktualisieren sich von selbst, ganz ohne App-Update."),
+        ("Wie aktualisiert sich die App?", updateAnswer),
     ]
+
+    private static let updateAnswer = "Neue Versionen werden automatisch erkannt – ein Tipp, und die App ist aktuell. Wo du aktualisierst, zeigt dir Einstellungen › Updates. Ticketpreise aktualisieren sich von selbst, ganz ohne App-Update."
 
     /// Update wording. AltStore/SideStore/TestFlight detect new versions and notify (badge), but the user still taps
     /// „Aktualisieren“ – never promise silent background installs.

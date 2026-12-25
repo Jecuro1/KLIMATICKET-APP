@@ -34,14 +34,18 @@ struct StoreRecoveryView: View {
             Button("Neu beginnen", role: .destructive) { startFresh() }
             Button("Abbrechen", role: .cancel) {}
         } message: {
-            Text("Die bisherigen Daten werden nicht gelöscht, sondern als Kopie auf diesem iPhone aufbewahrt. "
-                 + "Mit einem KlimaBilanz-Konto werden deine Tickets und Fahrten danach neu aus der Cloud geladen.")
+            Text(Self.startFreshMessage)
         }
         .alert("Neu beginnen fehlgeschlagen", isPresented: Binding(get: { startFreshError != nil }, set: { if !$0 { startFreshError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(startFreshError ?? "")
         }
+    }
+
+    private static var startFreshMessage: String {
+        let keeps = "Die bisherigen Daten werden nicht gelöscht, sondern als Kopie auf diesem iPhone aufbewahrt."
+        return keeps + " Mit einem KlimaBilanz-Konto werden deine Tickets und Fahrten danach neu aus der Cloud geladen."
     }
 
     // MARK: Phases

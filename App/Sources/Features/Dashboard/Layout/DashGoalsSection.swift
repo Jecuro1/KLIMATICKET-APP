@@ -61,7 +61,7 @@ struct DashGoalsSection: View {
     /// The Übersicht is on screen and nothing covers it – a pop behind a sheet would be lost.
     private var isVisible: Bool {
         app.selectedTab == .overview && !store.isEditing
-            && !(app.isShowingSettings || app.isShowingAchievements || app.tripDraft != nil || app.updates.isPresentingSheet)
+            && !(app.isShowingSettings || app.isShowingAchievements || app.tripDraft != nil || app.isShowingUpdate)
     }
 }
 

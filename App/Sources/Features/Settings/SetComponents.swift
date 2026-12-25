@@ -318,4 +318,3 @@ enum SetDemo {
     static let profile = UserProfile(id: "screenshot-demo", displayName: "Lena Hofer", email: "lena.hofer@example.com",
                                      provider: .apple, avatarURL: nil, isCloud: false)
 }
-

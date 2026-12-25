@@ -10,6 +10,8 @@ struct TripDetectExplainView: View {
     var onEnable: () -> Void
     var onCancel: () -> Void
 
+    private static let notCopied = "Die Punkte stehen nicht im Export, nicht im iOS-Backup und nicht in der Cloud-Synchronisierung."
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
@@ -24,7 +26,7 @@ struct TripDetectExplainView: View {
                           lines: ["Grobe Standortpunkte (Mobilfunk-Ebene, Hunderte Meter genau), Aufenthalte und das Betreten und Verlassen deiner häufigsten Bahnhöfe.",
                                   "Nur auf diesem iPhone, höchstens 36 Stunden. Danach löscht KlimaBilanz sie von selbst.",
                                   "Sofort weg: wenn du einen Vorschlag übernimmst oder verwirfst (die Punkte dieser Fahrt), wenn du die Erkennung ausschaltest und mit „Alle Standortdaten löschen“.",
-                                  "Die Punkte stehen nicht im Export, nicht im iOS-Backup und nicht in der Cloud-Synchronisierung.",
+                                  Self.notCopied,
                                   "Ein Vorschlag (nur Haltestellennamen und Zeiten, keine Koordinaten) liegt bei deinen Fahrten auf dem iPhone, bis du entscheidest. Danach bleibt ein kleiner Eintrag 90 Tage, damit ein verworfenes Paar später weniger Gewicht bekommt.",
                                   "Das Erkennungs-Protokoll (Haltestellennamen, Zeiten und Gründe, keine Koordinaten) bleibt höchstens 14 Tage. Du kannst es jederzeit leeren."])
                         .reveal(order: 2)

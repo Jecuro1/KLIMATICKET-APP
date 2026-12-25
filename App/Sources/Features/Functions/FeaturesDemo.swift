@@ -219,7 +219,7 @@ struct SetFeaturesSection: View {
     }
 
     private func subtitle(onCount: Int, hidden: Int, offline: Bool) -> String {
-        var text = "\(onCount) von \(FeatureID.allCases.count) an"
+        var text = "\(onCount) von \(AppFlavor.features.features.count) an"
         if offline { text += " · Offline-Modus an" } else if hidden > 0 { text += " · \(hidden) ausgeblendet" }
         return text
     }

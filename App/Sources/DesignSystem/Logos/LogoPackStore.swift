@@ -7,7 +7,7 @@ import UIKit
 // MARK: stops – LOGO_SPEC §3.3: remote config → download on first need → verified cache → resolver.
 // The pack comes from the owner's Cloudflare (R2); without it (no config block, offline, switch off, revoked) every
 // view shows the own Wegzeichen in the same size. Contains no logo data. Ski-area and region logos are never part of
-// the repository or the app bundle; only the public-domain Landeswappen are (Assets.xcassets/Wappen).
+// the repository or the app bundle; only the public-domain Landeswappen are (Wappen.xcassets).
 
 @MainActor
 @Observable

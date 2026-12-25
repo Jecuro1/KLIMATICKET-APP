@@ -21,14 +21,17 @@ public enum FeatureService: String, CaseIterable, Sendable, Hashable, Identifiab
         }
     }
 
-    public var flow: FeatureDataFlow {
+    public var flow: FeatureDataFlow { flow(in: .full) }
+
+    /// The same for a build that leaves something out.   // MARK: appstore
+    public func flow(in build: FeatureBuild) -> FeatureDataFlow {
         switch self {
         case .accountSync:
             // MARK: review-funktionen – sync also carries the Vorteile and the display name; the sign-in brings the e-mail address
             FeatureDataFlow(.cloud, sends: "deine Fahrten, Tickets, Favoriten und Vorteile, dein Anzeigename und die E-Mail-Adresse deiner Anmeldung – verschlüsselt übertragen",
                             when: "nur mit Konto: beim Öffnen der App und nach deinen Änderungen")
         case .serverConfig:
-            FeatureDataFlow(.cloud, sends: "nichts Persönliches – App- und iOS-Version beim Abruf, welche Anmeldungen und Logo-Pakete es gibt",
+            FeatureDataFlow(.cloud, sends: "nichts Persönliches – App- und iOS-Version beim Abruf, welche Anmeldungen \(build.contains(.officialLogos) ? "und Logo-Pakete " : "")es gibt",
                             when: "beim Start der App und vor jedem Sync, auch ohne Konto")
         case .updateCheck:
             FeatureDataFlow(.github, sends: "nichts Persönliches – nur der Abruf der Versionsliste",
@@ -87,28 +90,42 @@ public enum FeaturePrivacy {
     /// Recipients outside the iPhone, live providers first.
     public static let remoteOrder: [FeatureRecipient] = [.oebbTimetable, .oebbShop, .vao, .cloud, .github, .appleMaps]
 
-    /// The privacy table: every recipient outside the iPhone with the features and services that reach it.
-    public static func recipients() -> [FeaturePrivacyRecipient] {
-        remoteOrder.map { recipient in
-            var items = FeatureRegistry.all.flatMap { descriptor in
+    /// The privacy table: every recipient outside the iPhone with the features and services of this build that reach it.
+    /// MARK: appstore – one that nothing reaches is not listed.
+    public static func recipients(in build: FeatureBuild = .full) -> [FeaturePrivacyRecipient] {
+        let features = build.features, services = build.services
+        return remoteOrder.compactMap { recipient in
+            var items = features.flatMap { descriptor in
                 descriptor.dataFlows.filter { $0.recipient == recipient }
                     .map { FeaturePrivacyItem(source: .feature(descriptor.id), flow: $0) }
             }
-            items += FeatureService.allCases.filter { $0.flow.recipient == recipient }
-                .map { FeaturePrivacyItem(source: .service($0), flow: $0.flow) }
-            return FeaturePrivacyRecipient(recipient: recipient, items: items)
+            items += services.filter { $0.flow.recipient == recipient }
+                .map { FeaturePrivacyItem(source: .service($0), flow: $0.flow(in: build)) }
+            return items.isEmpty ? nil : FeaturePrivacyRecipient(recipient: recipient, items: items)
         }
     }
 
     /// Features that send nothing at all.
-    public static var localFeatures: [FeatureID] {
-        FeatureRegistry.all.filter { !$0.sendsData }.map(\.id)
+    public static var localFeatures: [FeatureID] { localFeatures(in: .full) }
+
+    public static func localFeatures(in build: FeatureBuild) -> [FeatureID] {   // MARK: appstore
+        build.features.filter { !$0.sendsData }.map(\.id)
     }
 
     // MARK: Copy
 
     /// Fixed line under the counters.
-    public static let counterHonesty = "Die Zähler gelten für Live-Daten. Sync, Updates und Logo-Pakete zählen nicht mit."
+    public static var counterHonesty: String { counterHonesty(in: .full) }
+
+    /// MARK: appstore – names what else of this build goes out uncounted: „Sync, Updates und Logo-Pakete“, or just the tariffs.
+    public static func counterHonesty(in build: FeatureBuild) -> String {
+        var parts: [String] = []
+        if build.contains(service: .accountSync) { parts.append("Sync") }
+        if build.contains(service: .updateCheck) { parts.append("Updates") }
+        if build.contains(.officialLogos) { parts.append("Logo-Pakete") }
+        let rest = parts.isEmpty ? "Der Tarif-Download" : listed(parts)
+        return "Die Zähler gelten für Live-Daten. \(rest) \(parts.count > 1 ? "zählen" : "zählt") nicht mit."
+    }
     /// Fixed line about the counters' lifetime.
     public static let counterLifetime = "Gezählt wird nur im Arbeitsspeicher, ab dem Start der App – ohne Inhalt der Anfragen."
     /// What every server sees.
@@ -118,18 +135,28 @@ public enum FeaturePrivacy {
 
     /// What the Offline-Modus stops. MARK: review-funktionen – it also ends „Live verfolgen“ with its guard and its wake-up alarm
     /// (LiveFollowTracker: no answer → ExitAlarmService.liveDataOff) and stops the live widgets and the Pendel-Karte's search.
-    public static let offlineStops: [String] = [
-        "Fahrplan & Echtzeit samt Abfahrten, Pendel-Karte live und Live-Widgets",
-        "Zug-Radar, Züge suchen, Störungen und Live-Ticketpreise",
-        "„Live verfolgen“ mit Mitteilungen, Anschluss-Wächter und Aussteige-Wecker",
-        "die automatische Update-Prüfung und die Live-Konfiguration",
-    ]
+    public static var offlineStops: [String] { offlineStops(in: .full) }
+
+    public static func offlineStops(in build: FeatureBuild) -> [String] {   // MARK: appstore
+        var lines: [String] = []
+        if build.contains(.liveTimetable) {
+            lines += ["Fahrplan & Echtzeit samt Abfahrten, Pendel-Karte live und Live-Widgets",
+                      "Zug-Radar, Züge suchen, Störungen und Live-Ticketpreise",
+                      "„Live verfolgen“ mit Mitteilungen, Anschluss-Wächter und Aussteige-Wecker"]
+        }
+        var checks: [String] = []
+        if build.contains(service: .updateCheck) { checks.append("die automatische Update-Prüfung") }
+        if build.contains(service: .liveConfig) { checks.append("die Live-Konfiguration") }
+        return checks.isEmpty ? lines : lines + [listed(checks)]
+    }
+
     /// What it does not stop – with a server, the short fetch of its settings at launch goes on as well (MARK: review-funktionen).
-    public static func offlineKeeps(cloudConfigured: Bool) -> String {
-        let keeps = cloudConfigured
-            ? "Konto-Sync, Tarif-Download und Logo-Pakete folgen ihren eigenen Schaltern, die Server-Einstellungen kommen weiter beim Start."
-            : "Tarif-Download und Logo-Pakete folgen ihren eigenen Schaltern."
-        return keeps + " Karten laden ihre Kacheln weiter bei Apple."
+    public static func offlineKeeps(cloudConfigured: Bool, in build: FeatureBuild = .full) -> String {
+        var parts = cloudConfigured ? ["Konto-Sync", "Tarif-Download"] : ["Tarif-Download"]
+        if build.contains(.officialLogos) { parts.append("Logo-Pakete") }   // MARK: appstore
+        var keeps = parts.count > 1 ? "\(listed(parts)) folgen ihren eigenen Schaltern" : "Der \(parts[0]) folgt seinem eigenen Schalter"
+        if cloudConfigured { keeps += ", die Server-Einstellungen kommen weiter beim Start" }
+        return keeps + ". Karten laden ihre Kacheln weiter bei Apple."
     }
 
     // MARK: review-funktionen – the state of the recipients that are no live provider („Jetzt: …“ on Datenschutz)
@@ -142,12 +169,15 @@ public enum FeaturePrivacy {
     /// GitHub: tariffs and the update check run by themselves with „Automatisch prüfen“ (the update check not in the
     /// Offline-Modus); the live configuration comes with the live-data consent at launch, whatever „Automatisch prüfen“ says
     /// (`LiveDataService.start`), and not in the Offline-Modus. A tap on „Jetzt prüfen“ always asks.
-    public static func githubState(autoCheck: Bool, offlineMode: Bool, liveConsent: Bool) -> (text: String, activity: Activity) {
+    public static func githubState(autoCheck: Bool, offlineMode: Bool, liveConsent: Bool,
+                                   in build: FeatureBuild = .full) -> (text: String, activity: Activity) {
         var automatic: [String] = []
         var onTap: [String] = []
         if autoCheck { automatic.append("Tarife") } else { onTap.append("Tarife") }
-        if autoCheck && !offlineMode { automatic.append("Updates") } else { onTap.append("Updates") }
-        if liveConsent && !offlineMode { automatic.append("Live-Konfiguration") }
+        if build.contains(service: .updateCheck) {   // MARK: appstore
+            if autoCheck && !offlineMode { automatic.append("Updates") } else { onTap.append("Updates") }
+        }
+        if build.contains(service: .liveConfig), liveConsent && !offlineMode { automatic.append("Live-Konfiguration") }
         guard !automatic.isEmpty else { return ("nur nach deinem Tipp", .off) }
         let auto = listed(automatic)
         if onTap.isEmpty { return ("\(auto) automatisch, höchstens alle paar Stunden", .on) }

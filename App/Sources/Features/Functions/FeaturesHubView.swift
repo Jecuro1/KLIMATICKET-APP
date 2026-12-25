@@ -40,10 +40,10 @@ struct FeaturesHubView: View {
                     privacySection
                 }
                 ForEach(FeatureGroup.allCases) { group in
-                    let rows = FeatureRegistry.features(in: group).filter(matches)
+                    let rows = AppFlavor.features.features(in: group).filter(matches)   // MARK: appstore – only what this build has
                     if !rows.isEmpty { groupSection(group, rows: rows, settings: settings, context: ctx) }
                 }
-                if !query.isEmpty && !FeatureRegistry.all.contains(where: matches) {
+                if !query.isEmpty && !AppFlavor.features.features.contains(where: matches) {
                     Section {
                         Text("Keine Funktion passt zu „\(query)“.")
                             .font(.subheadline)
@@ -95,7 +95,7 @@ struct FeaturesHubView: View {
     // MARK: Hero
 
     private func heroSection(settings: FeatureSettings, context: FeatureContext, hiddenCount: Int) -> some View {
-        let statuses = FeatureID.allCases.map { FeatureGate.status($0, settings: settings, context: context) }
+        let statuses = context.build.features.map { FeatureGate.status($0.id, settings: settings, context: context) }
         return Section {
             FeatureHubHero(statuses: statuses, offlineMode: settings.offlineMode, hiddenCount: hiddenCount)
                 .reveal(order: 0)

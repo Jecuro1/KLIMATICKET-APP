@@ -43,9 +43,11 @@ struct SetFareSection: View {
         } header: {
             SetSectionHeader(title: "Preisberechnung")
         } footer: {
-            SetFooter(text: "Bestimmt den Normalpreis, mit dem jede neue Fahrt bewertet wird. Beim Erfassen kannst du jeden Preis antippen und anpassen. Neue Preise lädt die App von selbst – ohne App-Update.")
+            SetFooter(text: "Bestimmt den Normalpreis, mit dem jede neue Fahrt bewertet wird. Beim Erfassen kannst du jeden Preis antippen und anpassen. " + Self.freshPrices)
         }
     }
+
+    private static let freshPrices = "Neue Preise lädt die App von selbst – ohne App-Update."
 
     static func title(for discount: FareDiscount) -> String {
         switch discount {

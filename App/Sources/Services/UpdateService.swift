@@ -406,7 +406,7 @@ final class UpdateService {
     /// The itms-services link of a release (nil without an ad-hoc build, and never for App Store / TestFlight copies).
     func directInstallURL(for manifest: UpdateManifest?) -> URL? {
         guard showsSideloadOptions else { return nil }
-        return DirectInstall.link(manifestURL: manifest?.otaManifestURL)
+        return DirectInstallLink.url(manifestURL: manifest?.otaManifestURL)
     }
 
     /// „Jetzt installieren“ hands the release straight to iOS – only for our own ad-hoc copy. The ad-hoc build installs

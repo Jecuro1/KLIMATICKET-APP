@@ -200,13 +200,21 @@ private struct DashAccountHeader: View {
     var body: some View {
         DashHeader(eyebrow: eyebrow, compactEyebrow: compactEyebrow, onEyebrow: onEyebrow,
                    avatarInitials: avatarInitials,
-                   isSignedIn: app.auth.profile != nil,
-                   hasUpdate: app.updates.availableManifest != nil && !LaunchMode.isScreenshot,
+                   isSignedIn: isSignedIn,
+                   hasUpdate: hasUpdate,
                    onAdd: { app.presentAddTrip() }) {   // MARK: planner
             app.isShowingSettings = true
         }
         .padding(.horizontal, Theme.Spacing.screen)
         .padding(.top, Theme.Spacing.xxs)
+    }
+
+    private var hasUpdate: Bool {
+        app.updates.availableManifest != nil && !LaunchMode.isScreenshot
+    }
+
+    private var isSignedIn: Bool {
+        app.auth.profile != nil
     }
 
     /// Same identity as Einstellungen: the signed-in profile (demo profile in CI screenshots), else the ticket holder.
@@ -321,7 +329,7 @@ private struct DashPresentation: ViewModifier {
     /// waits until then – otherwise confetti and haptics would play unseen and the ticket would still count as celebrated.
     private var isVisible: Bool {
         app.selectedTab == .overview
-            && !(app.isShowingSettings || app.isShowingAchievements || app.tripDraft != nil || app.updates.isPresentingSheet)
+            && !(app.isShowingSettings || app.isShowingAchievements || app.tripDraft != nil || app.isShowingUpdate)
             && !DashLayoutStore.shared.isEditing   // MARK: uebersicht – not under the editor sheet
     }
 

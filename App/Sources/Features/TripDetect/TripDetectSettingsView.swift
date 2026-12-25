@@ -199,6 +199,8 @@ struct TripDetectSettingsView: View {
         }
     }
 
+    private static let neverShared = "exportiert oder synchronisiert"
+
     private func dataSection(_ state: TripDetectSettingsState) -> some View {
         Section {
             Button(role: .destructive) { confirmsDeletion = true } label: {
@@ -206,7 +208,7 @@ struct TripDetectSettingsView: View {
             }
             .listRowBackground(Theme.surface)
         } footer: {
-            SetFooter(text: "Die gesammelten Standortpunkte liegen nur in einer Datei auf diesem iPhone, die nicht im Backup ist und nie exportiert oder synchronisiert wird.")
+            SetFooter(text: "Die gesammelten Standortpunkte liegen nur in einer Datei auf diesem iPhone, die nicht im Backup ist und nie \(Self.neverShared) wird.")
         }
     }
 
