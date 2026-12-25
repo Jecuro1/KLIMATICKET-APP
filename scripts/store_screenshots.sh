@@ -20,13 +20,11 @@ shoot() {   # <folder> <simulator> <width> <height>
   local folder="$1" name="$2" width="$3" height="$4" udid number=0 entry scene file size
   udid=$(KB_SIM_NAME="$name" python3 scripts/pick_simulator.py)
   mkdir -p "$OUT/$folder"
-  xcrun simctl boot "$udid" 2>/dev/null || true
-  xcrun simctl bootstatus "$udid" -b >/dev/null
+  xcrun simctl bootstatus "$udid" -b >/dev/null   # -b starts it first
   # German maps and system parts; read when the device starts.
   xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array de-AT
   xcrun simctl spawn "$udid" defaults write -g AppleLocale -string de_AT
-  xcrun simctl shutdown "$udid"
-  xcrun simctl boot "$udid"
+  xcrun simctl shutdown "$udid" 2>/dev/null || true
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl ui "$udid" appearance light
   xcrun simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
@@ -54,7 +52,7 @@ shoot() {   # <folder> <simulator> <width> <height>
     fi
     echo "$folder/$(basename "$file") $size"
   done
-  xcrun simctl shutdown "$udid"
+  xcrun simctl shutdown "$udid" 2>/dev/null || true
 }
 
 mkdir -p build

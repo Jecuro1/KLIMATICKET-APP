@@ -57,7 +57,7 @@ Auf der Webseite der App muss stehen, wer sie macht. Apple und das Gesetz verlan
 sie doch ins Impressum gehört, klärst du in Schritt 4. Nimm nicht deine private E-Mail-Adresse, sondern leg dir eine eigene für die App an.
 
 1. Öffne <https://github.com/Jecuro1/KLIMATICKET-APP/settings/secrets/actions>.
-   Du siehst eine Liste mit vier Einträgen. Die hast du schon gemacht, lass sie so.
+   Du siehst eine Liste mit Einträgen, die du schon gemacht hast, zum Beispiel APPLE_TEAM_ID. Lass sie so.
 2. Tippe auf den grünen Knopf **New repository secret**.
 3. In das Feld **Name** schreibst du genau das: `KONTAKT_NAME`
 4. In das Feld **Secret** schreibst du deinen Vornamen und Nachnamen.
@@ -138,6 +138,8 @@ bist. Ändert sich daran etwas, klär es zuerst.
    Du siehst „App Store · store zu TestFlight“ mit einem grünen Häkchen. Ist es rot, lies [Wenn etwas nicht klappt](#wenn-etwas-nicht-klappt).
 6. Tippe auf diese Zeile und wisch nach unten. Dort steht zum Beispiel „KlimaBilanz 1.5.0 (1012)“. **Schreib dir beide Zahlen auf.**
 7. Öffne **TestFlight** und aktualisiere KlimaBilanz. Das ist jetzt genau die App, die alle bekommen würden.
+   Fahrplan, Zug-Radar und Aussteige-Wecker fehlen darin, das ist so gewollt. Deine Fahrten bleiben. Willst du die Testversion mit allem
+   zurück, mach danach Schritt 3 noch einmal.
 8. Probier sie in Ruhe aus:
    - Fahrt eintragen, Statistik ansehen, Ticket ansehen, ein Widget auf den Home-Bildschirm legen
    - **Einstellungen › Rechtliches**: Gehen alle drei Seiten auf?
@@ -429,6 +431,9 @@ Zertifikat einer Version, die gerade geprüft wird, kann Apple sie ungültig mac
 - **Webseite:** `site/`, gebaut und geprüft von `scripts/build_site.py`, online über `.github/workflows/pages.yml` (Quelle der Pages: „GitHub Actions“).
   Name, Ort und E-Mail-Adresse stehen nur in den Secrets `KONTAKT_NAME`, `KONTAKT_ORT` und `KONTAKT_EMAIL`; fehlt eines, wird nichts veröffentlicht.
   Eine eigene Domain trägt man als Repository-Variable `SITE_URL` ein (mit `/` am Ende), dann verlinkt die App sie.
+- **Antworten zum App-Datenschutz (6b):** „Keine Daten“ stimmt, solange die App nur Dateien lädt, die für alle gleich sind. „Feedback senden“ zählt
+  nicht dazu, weil es freiwillig, selten und mit sichtbarem Absender ist (<https://developer.apple.com/app-store/app-privacy-details/>, „Optional
+  disclosure“). Mit Live-Daten oder Konten ändern sich diese Antworten, die Datenschutzerklärung und `NSPrivacyCollectedDataTypes`.
 - **Bauen und hochladen:** `.github/workflows/appstore.yml`. Nur nachsehen:
   `gh api -X POST repos/Jecuro1/KLIMATICKET-APP/actions/workflows/appstore.yml/dispatches -f ref=main -f 'inputs[only_prepare]=true'`
 - **Bilder für den App Store:**

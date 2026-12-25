@@ -1,0 +1,88 @@
+"""Tests of scripts/store_screenshots.sh with stand-ins for the Mac tools: python3 scripts/test_store_screenshots.py
+
+The real run needs a Mac from GitHub, which can take an hour to get. What can go wrong without one is caught here."""
+import json
+import os
+import re
+import subprocess
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPT = os.path.join(ROOT, "scripts", "store_screenshots.sh")
+DEVICES = {"devices": {"com.apple.CoreSimulator.SimRuntime.iOS-26-5": [
+    {"name": "iPhone 17 Pro", "udid": "PRO"}, {"name": "iPhone 17 Pro Max", "udid": "MAX"}]}}
+XCRUN = """#!/usr/bin/env bash
+echo "$*" >> "$STUB_LOG"
+case "$*" in
+  "simctl list devices available -j") printf '%s' "$STUB_DEVICES" ;;
+  "simctl shutdown "*|"simctl terminate "*|"simctl privacy "*) exit 149 ;;   # not running, or not needed: no reason to stop
+  *" screenshot "*) echo png > "${@: -1}" ;;
+esac
+"""
+SIPS = """#!/usr/bin/env bash
+file="${@: -1}"
+if [ "$1" != "-g" ]; then echo jpg > "$file"; exit; fi
+case "$file" in */iphone-6.3/*) size="1206 $STUB_HEIGHT" ;; *) size="1320 2868" ;; esac
+printf '%s\\n  pixelWidth: %s\\n  pixelHeight: %s\\n' "$file" $size
+"""
+
+
+def scenes():
+    """[(scene of the app, name of the picture)] in the order of the page."""
+    with open(SCRIPT, encoding="utf-8") as f:
+        listed = re.search(r'^SCENES="\$\{SCENES:-([^}]*)\}"$', f.read(), re.M).group(1)
+    return [tuple(entry.split("=")) for entry in listed.split()]
+
+
+class StoreScreenshotsTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder, self.log = folder.name, os.path.join(folder.name, "log")
+        for name, text in (("xcrun", XCRUN), ("sips", SIPS)):
+            path = os.path.join(self.folder, name)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            os.chmod(path, 0o755)
+
+    def run_script(self, height="2622"):
+        env = dict(os.environ, PATH=self.folder + os.pathsep + os.environ["PATH"], STUB_LOG=self.log, STUB_HEIGHT=height,
+                   STUB_DEVICES=json.dumps(DEVICES), WARM_UP="0", SHOT_DELAY="0", MAP_TILE_DELAY="0")
+        return subprocess.run(["bash", SCRIPT, os.path.join(self.folder, "Probe.app"), os.path.join(self.folder, "out")],
+                              env=env, capture_output=True, text=True)
+
+    def test_both_sizes_in_the_order_of_the_page(self):
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        wanted = [f"{number:02d}-{name}.jpg" for number, (_, name) in enumerate(scenes(), 1)]
+        for size in ("iphone-6.3", "iphone-6.9"):
+            self.assertEqual(sorted(os.listdir(os.path.join(self.folder, "out", size))), wanted)
+        with open(self.log, encoding="utf-8") as f:
+            launched = re.findall(r"^simctl launch (\w+) \S+ -KBScreenshot (\w+) -KBDemo YES$", f.read(), re.M)
+        shots = ["dashboard"] + [scene for scene, _ in scenes()]   # the first launch only warms up
+        self.assertEqual(launched, [("PRO", scene) for scene in shots] + [("MAX", scene) for scene in shots])
+
+    def test_a_wrong_size_stops(self):
+        result = self.run_script(height="2556")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("01-uebersicht.jpg hat 1206x2556, App Store Connect will 1206x2622", result.stdout)
+
+    def test_the_scenes_exist_and_may_be_shown(self):
+        """The app shows the Übersicht for a scene that it does not know, so a renamed one would go unnoticed."""
+        source = ""
+        for folder, _, names in os.walk(os.path.join(ROOT, "App", "Sources")):
+            for name in names:
+                if name.endswith("ScreenshotHost.swift") or name == "RootView.swift":
+                    with open(os.path.join(folder, name), encoding="utf-8") as f:
+                        source += f.read()
+        self.assertTrue(1 <= len(scenes()) <= 10, "App Store Connect takes one to ten pictures per size")
+        for scene, _ in scenes():
+            with self.subTest(scene=scene):
+                self.assertTrue(scene == "dashboard" or re.search(rf'case (?:"\w+", )*"{scene}"', source))
+                # The ticket card looks like a ticket, the welcome page and updates are no app „in use“, logos belong to others.
+                self.assertIsNone(re.match(r"(?i)onboarding|ticket|update|logo|wappen|radar|map|planner|departures|follow", scene))
+
+
+if __name__ == "__main__":
+    unittest.main()
