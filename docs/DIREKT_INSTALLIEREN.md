@@ -13,7 +13,7 @@ Computer, ohne AltStore/SideStore und ohne App Store. Alles in dieser Anleitung 
 |-----|--------|--------|--------|
 | **SideStore / AltStore** (wie bisher) | gratis | 7 Tage, der Store erneuert | im Store auf „Aktualisieren“ |
 | **Direkt installieren** (diese Anleitung) | 99 €/Jahr | bis zum Ende der Mitgliedschaft | in der App „Jetzt installieren“ → „Installieren“ |
-| TestFlight | 99 €/Jahr | 90 Tage je Build | in der TestFlight-App |
+| TestFlight ([eigene Anleitung](APP_STORE.md)) | 99 €/Jahr | 90 Tage je Build | in der TestFlight-App |
 
 **Überblick** (einmalig etwa 30 Minuten, dazu die Wartezeit bei Apple):
 
@@ -23,7 +23,7 @@ Computer, ohne AltStore/SideStore und ohne App Store. Alles in dieser Anleitung 
 4. [UDID des iPhones anzeigen](#4-udid-des-iphones-anzeigen)
 5. [„Gerät registrieren“ starten](#5-gerät-registrieren-starten)
 6. [Release bauen](#6-release-bauen)
-7. [Installieren](#7-installieren) – das erste Mal über die Installationsseite, danach in der App
+7. [Installieren](#7-installieren) – das erste Mal über eine Adresse in Safari, danach in der App
 
 ---
 
@@ -96,7 +96,7 @@ dem Weg in den App Store):
 | `SIGNED_SIDELOAD` | `true` | Schaltet den signierten Build für „Direkt installieren“ ein. Ohne diese Variable baut CI wie bisher nur die unsignierte `.ipa`. |
 | `OTA_BASE_URL` (optional) | `https://<Worker-Adresse>/v1/ota` | Nur falls die Installation aus GitHub hängen bleibt (siehe [Fehlerbehebung](#fehlerbehebung)). |
 
-Dieser Build geht nie zu TestFlight oder in den App Store – dorthin führt ein eigener Weg ([SETUP.md](SETUP.md) §4).
+Dieser Build geht nie zu TestFlight oder in den App Store – dorthin führt ein eigener Weg ([APP_STORE.md](APP_STORE.md)).
 
 ## 4. UDID des iPhones anzeigen
 
@@ -155,13 +155,14 @@ installierte App ist deshalb eine **zweite** KlimaBilanz-App – deine Daten zie
 
 1. In der **bisherigen** App: *Einstellungen › Daten › Backup sichern* → in Dateien speichern
    (oder mit Konto angemeldet sein, *Einstellungen › Konto* – dann kommt alles per Sync).
-2. Installationsseite in **Safari** öffnen:
-   - mit GitHub Pages (einmalig einschalten: Repo › **Settings › Pages** › *Deploy from a branch* › `main` ›
-     `/docs` › **Save**): `https://jecuro1.github.io/KLIMATICKET-APP/install/`
-   - oder diese Adresse in die Safari-Adressleiste einfügen:
-     `itms-services://?action=download-manifest&url=https://github.com/Jecuro1/KLIMATICKET-APP/releases/latest/download/manifest.plist`
-3. **KlimaBilanz installieren** → iOS fragt „„github.com“ möchte „KlimaBilanz“ installieren“ → **Installieren**.
+2. Diese Adresse kopieren, in **Safari** in die Adressleiste einfügen und öffnen:
+   `itms-services://?action=download-manifest&url=https://github.com/Jecuro1/KLIMATICKET-APP/releases/latest/download/manifest.plist`
+3. iOS fragt „„github.com“ möchte „KlimaBilanz“ installieren“ → **Installieren**.
    Die App erscheint auf dem Home-Bildschirm.
+
+   (Eine Seite mit einem Knopf dafür liegt in `docs/install/`, steht aber nicht im Internet: Die Webseite dieses Repos zeigt nur die
+   Seiten für den App Store, und dort darf kein Weg am Store vorbei verlinkt sein. Stell **Settings › Pages** deshalb nicht um. Wer den
+   Knopf möchte, legt diese eine Datei auf einen eigenen Webserver.)
 4. Neue App öffnen → *Einstellungen › Daten › Backup wiederherstellen* (oder anmelden) → prüfen, ob alles da ist
    → die alte AltStore/SideStore-App löschen.
 
@@ -196,8 +197,8 @@ lädt das Update (Fortschritt am App-Symbol) → danach wieder öffnen. **Deine 
 - **Die Installation bleibt bei „Warten …“ stehen oder meldet „Verbindung zu github.com nicht möglich“** – GitHub
   leitet Release-Downloads auf einen Speicher-Server weiter. iOS folgt dem normalerweise; falls nicht: Variable
   `OTA_BASE_URL` = `https://<Worker-Adresse>/v1/ota` setzen (Schritt 3) und ein neues Release bauen. Dann liefert dein
-  Worker `manifest.plist`, `.ipa` und Symbole ohne Weiterleitung aus. Installationsseite dafür:
-  `…/install/?manifest=https://<Worker-Adresse>/v1/ota/latest/manifest.plist`.
+  Worker `manifest.plist`, `.ipa` und Symbole ohne Weiterleitung aus. Die Adresse zum ersten Installieren ist dann
+  `itms-services://?action=download-manifest&url=https://<Worker-Adresse>/v1/ota/latest/manifest.plist`.
 - **Signierter Build rot markiert** (Annotation im iOS-Lauf; das normale Release kommt trotzdem):
   „API-Schlüssel nicht lesbar“ → `ASC_KEY_P8` neu einfügen, komplett mit BEGIN/END-Zeilen ·
   „HTTP 401“ → Schlüssel-ID, Issuer-ID und Schlüssel gehören nicht zusammen · „HTTP 403“ oder Signierfehler beim

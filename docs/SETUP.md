@@ -21,7 +21,7 @@ bekommen die App Group). iOS installiert Apps nur signiert – das übernimmt ei
 | **AltStore** (altstore.io) | gratis | ✅ über Quelle: neue Version wird erkannt, ein Tipp auf „Aktualisieren“ | Signatur mit kostenloser Apple-ID 7 Tage gültig, AltStore erneuert sie automatisch |
 | **SideStore** (sidestore.io) | gratis | ✅ über Quelle: wie AltStore | wie AltStore, ohne Computer zum Erneuern |
 | **Sideloadly** (sideloadly.io) | gratis | Hinweis in der App, Neuinstallation per Kabel | einfach per Kabel vom PC/Mac |
-| **Apple Developer Program** (99 €/Jahr) | kostenpflichtig | ✅ in der App „Jetzt installieren“ ([Direkt installieren](DIREKT_INSTALLIEREN.md)), TestFlight / App Store | ohne Computer und ohne Store, volle Funktionen inkl. „Mit Apple anmelden“, 1 Jahr gültig |
+| **Apple Developer Program** (99 €/Jahr) | kostenpflichtig | ✅ in der App „Jetzt installieren“ ([Direkt installieren](DIREKT_INSTALLIEREN.md)) | ohne Computer und ohne Store, volle Funktionen inkl. „Mit Apple anmelden“, 1 Jahr gültig. Der Beitrag gilt auch für TestFlight und den App Store ([Anleitung](APP_STORE.md)) |
 
 > AltStore und SideStore benennen die App Group beim Signieren in `group.com.knitelarlberg.klimabilanz.<TEAMID>` um.
 > Die App findet die richtige Gruppe selbst (AltStore-Info.plist bzw. eingebettetes Provisioning-Profil) –
@@ -44,8 +44,8 @@ neuen Version ein Update-Fenster. Wohin „Jetzt aktualisieren“ führt, hängt
 | **SideStore** mit Quelle | wie AltStore | „Jetzt aktualisieren“ übergibt die neue `.ipa` an SideStore, oder Tipp auf **Aktualisieren** in SideStore |
 | **Sideloadly** / anderes | Update-Fenster der App | `.ipa` herunterladen und neu installieren ([Manuell aktualisieren](MANUAL_UPDATE.md)) |
 | **Direkt installiert** (Ad hoc, [DIREKT_INSTALLIEREN.md](DIREKT_INSTALLIEREN.md)) | Update-Fenster der App | „Jetzt installieren“ → iOS fragt „Installieren“ → App wird ersetzt, Daten bleiben |
-| **TestFlight** | TestFlight-App (Mitteilung) | in TestFlight auf **Aktualisieren** tippen – oder dort „Automatische Updates“ einschalten |
-| **App Store** | App Store (Versionsabgleich über `itunes.apple.com/lookup`) | im App Store bzw. automatisch, wenn App-Updates in den iOS-Einstellungen aktiv sind |
+| **TestFlight** ([Anleitung](APP_STORE.md)) | TestFlight-App (Mitteilung); die App selbst hat dort kein Update-Fenster | in TestFlight auf **Aktualisieren** tippen – oder dort „Automatische Updates“ einschalten |
+| **App Store** ([Anleitung](APP_STORE.md)) | App Store; auch hier kein Update-Fenster in der App | im App Store bzw. automatisch, wenn App-Updates in den iOS-Einstellungen aktiv sind |
 
 **Manuell aktualisieren (nur mit der `.ipa`):** Unter *Einstellungen › Updates › Manuell aktualisieren* (und im
 Update-Fenster) lädt die App die neue `.ipa` selbst – mit Fortschrittsring, fortsetzbar, geprüft per Größe und SHA-256 –
@@ -405,7 +405,7 @@ bleiben dabei angemeldet. Der Backend-Workflow fasst beide Secrets nie an.
 ## 4. Optional: Signierter Build, Direkt installieren & TestFlight
 
 Mit Apple Developer Program kann CI signierte Builds für **Direkt installieren** erzeugen (Ad hoc – die App installiert
-jedes Update selbst, ein Tipp, ohne Computer und ohne Store); **TestFlight** ist ein eigener Weg (Punkt 4). Die Signierung läuft
+jedes Update selbst, ein Tipp, ohne Computer und ohne Store); **TestFlight und App Store** sind ein eigener Weg (Punkt 4). Die Signierung läuft
 „cloud-managed“ über einen App-Store-Connect-API-Schlüssel – keine Zertifikate/Profile im Repo. Alles geht am iPhone;
 die Schritt-für-Schritt-Anleitung steht in **[DIREKT_INSTALLIEREN.md](DIREKT_INSTALLIEREN.md)**. Kurz:
 
@@ -417,12 +417,11 @@ die Schritt-für-Schritt-Anleitung steht in **[DIREKT_INSTALLIEREN.md](DIREKT_IN
 3. Für Direkt installieren: iPhone-UDID über `https://<Worker-Adresse>/v1/udid` anzeigen und mit *Actions › Gerät
    registrieren* eintragen. Jedes Release enthält dann eine Ad-hoc-`.ipa` + `manifest.plist`, und die App zeigt
    „Jetzt installieren“.
-4. TestFlight und App Store: Der Lauf *iOS* lädt nie etwas zu Apple hoch – er baut die Sideload-Variante. Der Weg dorthin
-   ist eine eigene Variante mit eigenem Workflow (im Aufbau, Plan: [APP_STORE_PLAN.md](APP_STORE_PLAN.md)). In App Store
-   Connect braucht es dafür die App mit Bundle-ID `com.knitelarlberg.klimabilanz`.
-   (App-IDs `com.knitelarlberg.klimabilanz`, `…klimabilanz.widgets`, App Group `group.com.knitelarlberg.klimabilanz`
-   und „Sign in with Apple“ legt die automatische Signierung normalerweise selbst an; meldet der Lauf eine fehlende
-   ID, sie unter developer.apple.com › *Certificates, Identifiers & Profiles* registrieren.)
+4. TestFlight und App Store: Der Lauf *iOS* lädt nie etwas zu Apple hoch – er baut die Sideload-Variante. Für den Store gibt es
+   eine eigene Variante und einen eigenen Lauf (*Actions › App Store*). Schritt für Schritt: **[APP_STORE.md](APP_STORE.md)**.
+   Von Hand angelegt sein müssen dafür (developer.apple.com › *Certificates, Identifiers & Profiles*): die App-IDs
+   `com.knitelarlberg.klimabilanz` (mit App Groups und „Sign in with Apple“) und `com.knitelarlberg.klimabilanz.widgets` (mit
+   App Groups), dazu die App Group `group.com.knitelarlberg.klimabilanz`, bei beiden zugeordnet – und in App Store Connect die App.
 5. Für den nativen Login mit Apple im signierten Build zusätzlich das Secret `APPLE_BUNDLE_ID` setzen und *Actions ›
    Backend › Run workflow* starten (§3.3, Apple).
 

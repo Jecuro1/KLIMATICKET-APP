@@ -129,6 +129,43 @@ the upload: 1.5.0 (1003), and 1.5.0 (1007) with T2 and T4 in it. A run takes twe
 - **Not seen yet:** the second way to upload (altool, only after a login or connection error), a certificate making room, `macos-26-intel`,
   the variant `store`.
 
+**T6 – copy, legal pages and their links.**
+- **Pages:** `site/` has Datenschutzerklärung, Nutzungsbedingungen, Impressum, Support and a start page, without script, cookie or anything from
+  elsewhere. Name, town and e-mail are the placeholders `{{NAME}}`, `{{ORT}}`, `{{EMAIL}}`; `scripts/build_site.py` fills them from the secrets
+  **`KONTAKT_NAME`, `KONTAKT_ORT`, `KONTAKT_EMAIL`**, which only the owner adds. `.github/workflows/pages.yml` („Webseite“) checks the pages on
+  every change; its job „Veröffentlichen“ runs only when nothing is missing. Seen on 2026-12-25 without the secrets: „Prüfen“ green,
+  „Veröffentlichen“ skipped, the address answers 404.
+- **Two privacy pages.** `datenschutz/` describes the variant `store` (no account, no live data), `datenschutz/testversion/` adds what the other
+  variants do. `App/Sources/Core/LegalLinks.swift` picks one by the conditions. So a store version that gets live data or accounts back
+  links the page of the test version at once: rewrite `datenschutz/` first.
+- **In the app:** Einstellungen has „Hilfe & Support“ and „Rechtliches“, the welcome page links both texts, „Feedback senden“ has a recipient.
+  All of it hangs on `siteURL` and `supportEmail` in AppConfig.json. Only `appstore.yml` fills them (`store-check.yml` just the address); a
+  sideload build has neither and shows no link. The repository variable `SITE_URL` replaces the address, for a domain of one's own.
+- **Gates:** `appstore.yml` runs `build_site.py --live` before it needs a Mac: without complete pages the variant `store` stops, `intern` gets no
+  links. `check_appstore_build.py` (`contact_problems`) refuses a store build without address or recipient. Neither prints the recipient.
+- **Short texts in `Copy`** (privacy, terms, disclaimer) are one version per variant and work offline. `scripts/test_site.py` compares periods and
+  recipients in the app, on the pages and in the code. Change them together.
+- **„Beta“ is gone in every build,** and `check_integration.py` refuses it in a text of the app (App Review Guideline 2.2).
+- **One change in every build that nobody sees:** the tariff file is fetched without cookies. github.com sets some that last a year, the shared
+  session would have kept them, and the privacy page says that there are none.
+
+**T8 – texts and pictures of the store page.**
+- `docs/store/de-DE/*.txt` are the source. `scripts/store_metadata.py` checks Apple's limits and the words that must not stand there;
+  `--guide` writes the texts into the copy boxes of docs/APP_STORE.md. `scripts/test_store_metadata.py` compares the claims with the app:
+  number of stops, the tickets, every label the review notes quote, every name the guide sends the owner to.
+- **Corrections to the plan below,** from Apple's help on 2026-12-25: the review notes may have 4000 *bytes*, not characters, like the 100 of the
+  keywords; a keyword needs more than two characters. The copy there is replaced by the files.
+- **Pictures:** App Store Connect wants 1206 × 2622 (or 1179 × 2556) and takes 1320 × 2868 for the large phones; an app for iPhone only needs
+  nothing for iPad. `scripts/store_screenshots.sh` takes both sizes of the variant `store`, as JPEG, with a check of the size:
+  `gh api -X POST repos/Jecuro1/KLIMATICKET-APP/actions/workflows/store-check.yml/dispatches -f ref=main -f 'inputs[variant]=store' -f 'inputs[screens]=store'`
+  → artifact `app-store-bilder`. **Only once T3 is on main,** and somebody has to look at every picture: before that they show live features.
+- **When T3 is on main,** read these again beside the app: `docs/store/de-DE/`, `site/datenschutz/`, `site/support/`, the paths in the review notes.
+
+**T10 – docs.** `docs/APP_STORE.md` is the owner's way from the contact details to the release, one tap per line; what a helper needs stands at its
+end. `docs/OEBB_ANFRAGE.md` is a draft request to ÖBB; it says that the test version uses the interfaces without permission, and nobody but the
+owner sends it. SETUP.md §4 no longer claims that signing creates the App IDs and the App Group. DIREKT_INSTALLIEREN.md no longer sends anybody to
+Settings › Pages: that switch now belongs to the store pages, and `docs/install/` stays offline.
+
 # PART B: Implementation plan (trunk, small commits on main)
 
 ## 0. Cross-check results: corrections to the six audits

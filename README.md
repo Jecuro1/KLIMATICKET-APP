@@ -115,7 +115,7 @@ Bedienung, Frost-Karten für Inhalte.
 ## Installieren
 
 Jeder Build auf GitHub erzeugt eine `.ipa`-Datei (Actions › iOS › Artifacts, bzw. unter Releases).
-Installation per AltStore, SideStore, Sideloadly oder TestFlight – Details in [docs/SETUP.md](docs/SETUP.md).
+Installation per AltStore, SideStore oder Sideloadly – Details in [docs/SETUP.md](docs/SETUP.md). TestFlight und App Store: [docs/APP_STORE.md](docs/APP_STORE.md).
 
 ## Entwicklung
 
