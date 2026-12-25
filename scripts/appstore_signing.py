@@ -2,9 +2,10 @@
 """What one App Store build is signed with (.github/workflows/appstore.yml, docs/APP_STORE_PLAN.md T7): an Apple Distribution certificate
 and an App Store profile each for the app and the widget extension, made for this run through the App Store Connect API.
 
-  create --dir DIR --label 1001 [--keychain]
+  create --dir DIR --label BUILD.ATTEMPT [--app APP] [--keychain]
       The certificate and the two profiles. DIR/state.json names each of them from the moment it exists, so `drop` finds them when a later
-      step fails. --keychain (macOS) also makes them usable for xcodebuild: a keychain of its own, the profiles where Xcode looks for
+      step fails. --app: when Apple's limit of three certificates is reached, the one an earlier run needs least makes room (`replaceable`).
+      --keychain (macOS) also makes them usable for xcodebuild: a keychain of its own, the profiles where Xcode looks for
       them, and KB_APP_PROFILE, KB_WIDGET_PROFILE, KB_KEYCHAIN and KB_TEAM in $GITHUB_ENV.
   drop --dir DIR [--unless-uploaded APP BUILD]
       Deletes the profiles and revokes the certificate named in DIR/state.json, and nothing else in the account. --unless-uploaded: keeps
@@ -15,8 +16,9 @@ and an App Store profile each for the app and the widget extension, made for thi
 
 `drop` is for a run that uploaded nothing. The certificate of an uploaded build stays: "Builds already uploaded to App Store Connect but
 not yet submitted for App Review may be marked as Invalid Binary if they were signed with a revoked certificate"
-(https://developer.apple.com/support/certificates/), and testers could no longer install it. Its private key was made on the runner, never
-left it and is gone with it.
+(https://developer.apple.com/support/certificates/), and an Apple engineer says in the forums that TestFlight then no longer installs them.
+It cannot be misused: its private key was made on the runner, never left it and is gone with it. So a build that is replaced by newer ones
+keeps its certificate, too, until Apple refuses a fourth one – only then the oldest of ours goes, and Apple tells the owner by e-mail.
 
 The repository is PUBLIC: the certificate carries the name of the account holder and the Team ID. Both are only written to DIR/redact.json
 (for scripts/appstore_hints.py) and as ::add-mask:: to the runner. Environment: as in scripts/asc_api.py."""
@@ -39,6 +41,7 @@ TARGETS = (("app", "com.knitelarlberg.klimabilanz", "KB_APP_PROFILE"),
            ("widget", "com.knitelarlberg.klimabilanz.widgets", "KB_WIDGET_PROFILE"))
 # Every profile starts with this: that is how a later run (and the owner, in the portal) knows what came from here.
 PROFILE_PREFIX = "KlimaBilanz CI"
+OURS = re.compile(re.escape(PROFILE_PREFIX) + r" (?:(\d+)\.\d+|Probe [\d.]+) \w+")
 PROFILE_FOLDERS = ("~/Library/Developer/Xcode/UserData/Provisioning Profiles", "~/Library/MobileDevice/Provisioning Profiles")
 INTERMEDIATE = "https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer"
 PORTAL = "developer.apple.com/account › Certificates, Identifiers & Profiles › Identifiers"
@@ -110,16 +113,18 @@ def subject_values(text):
 
 # ---------------------------------------------------------------- certificate and profiles
 
-def create_certificate(client, workspace):
+def create_certificate(client, workspace, app=None):
     key, csr = workspace.file("key.pem"), workspace.file("csr.pem")
     run(asc_api.OPENSSL, "req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", csr,
         "-subj", "/CN=KlimaBilanz CI/C=AT", what="Schlüssel für das Zertifikat")
     os.chmod(key, 0o600)
     with open(csr, encoding="ascii") as f:
         request = f.read()
-    status, payload = client.request("POST", "/v1/certificates", {"data": {
-        "type": "certificates", "attributes": {"certificateType": "DISTRIBUTION", "csrContent": request}}})
-    if status == 409 and "already have a current" in json.dumps(payload):
+    body = {"data": {"type": "certificates", "attributes": {"certificateType": "DISTRIBUTION", "csrContent": request}}}
+    status, payload = client.request("POST", "/v1/certificates", body)
+    if limit_reached(status, payload) and app and make_room(client, app):
+        status, payload = client.request("POST", "/v1/certificates", body)
+    if limit_reached(status, payload):
         raise AscError(f"Apple stellt kein weiteres Verteilungszertifikat aus, es gibt schon {certificate_count(client)} (Grenze: 3). "
                        "Im Entwicklerportal unter Certificates ein altes „Apple Distribution“ widerrufen, dann neu starten.", status)
     if status != 201:
@@ -133,6 +138,10 @@ def create_certificate(client, workspace):
                                                "-nameopt", "multiline,utf8,-esc_msb", what="Zertifikat lesen")))
     run(asc_api.OPENSSL, "x509", "-inform", "der", "-in", der, "-out", workspace.file("certificate.pem"), what="Zertifikat umwandeln")
     workspace.save()
+
+
+def limit_reached(status, payload):
+    return status == 409 and "already have a current" in json.dumps(payload)
 
 
 def certificate_count(client):
@@ -182,9 +191,9 @@ def profile_problems(profile, bundle_id):
     return problems
 
 
-def create(client, workspace, label):
+def create(client, workspace, label, app=None):
     """Certificate and profiles, checked. Raises AscError; what already exists by then is in the state."""
-    create_certificate(client, workspace)
+    create_certificate(client, workspace, app)
     print("Verteilungszertifikat angelegt.", flush=True)
     problems, teams = [], set()
     for kind, bundle_id, _ in TARGETS:
@@ -205,23 +214,72 @@ def create(client, workspace, label):
 
 
 def drop(client, workspace):
-    """Deletes the profiles and revokes the certificate of this run. Returns what did not work."""
+    """Revokes the certificate and deletes the profiles of this run. Returns what did not work. The certificate goes first: as long as the
+    profiles are there, a later run can still tell whose it is."""
     problems = []
+    certificate = workspace.state.get("certificate")
+    if certificate:
+        status, _ = client.request("DELETE", f"/v1/certificates/{certificate}")
+        if status not in (200, 204, 404):
+            workspace.save()
+            return [f"Das Verteilungszertifikat dieses Laufs ließ sich nicht widerrufen (HTTP {status})"]
+        del workspace.state["certificate"]
     for kind, profile in sorted(workspace.state.get("profiles", {}).items()):
         status, _ = client.request("DELETE", f"/v1/profiles/{profile['id']}")
         if status in (200, 204, 404):
             del workspace.state["profiles"][kind]
         else:
             problems.append(f"Das Profil „{profile['name']}“ ließ sich nicht löschen (HTTP {status})")
-    certificate = workspace.state.get("certificate")
-    if certificate:
-        status, _ = client.request("DELETE", f"/v1/certificates/{certificate}")
-        if status in (200, 204, 404):
-            del workspace.state["certificate"]
-        else:
-            problems.append(f"Das Verteilungszertifikat dieses Laufs ließ sich nicht widerrufen (HTTP {status})")
     workspace.save()
     return problems
+
+
+# ---------------------------------------------------------------- room for a new certificate
+
+# Apple on a revoked certificate: "your existing apps on the App Store won't be affected".
+IN_THE_STORE = ("READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_VERSION")
+
+
+def certificates_of_runs(client):
+    """{certificate id: (build number, [profile ids])} of earlier runs. Certificates have no name of their own, so their profiles tell: ours
+    are named after the build. A certificate that any other profile uses, or none, is not ours to touch."""
+    users = {}
+    for profile in client.get_all("/v1/profiles", {"include": "certificates", "fields[profiles]": "name,certificates",
+                                                   "fields[certificates]": "certificateType", "limit": "200"}):
+        name = profile.get("attributes", {}).get("name") or ""
+        for certificate in (profile.get("relationships", {}).get("certificates") or {}).get("data") or []:
+            users.setdefault(certificate["id"], []).append((profile["id"], OURS.fullmatch(name)))
+    return {certificate: (max(int(match.group(1) or 0) for _, match in profiles), [identifier for identifier, _ in profiles])
+            for certificate, profiles in users.items() if all(match for _, match in profiles)}
+
+
+def replaceable(builds, numbers):
+    """The build number of `numbers` whose certificate is needed least, or None. `builds`: asc_api.find_builds. Never the newest build, the
+    newest one that may go to the App Store, or one that belongs to a version on its way there. First the runs that left no usable build
+    (never uploaded, refused by Apple, expired), then the oldest."""
+    known = {asc_api.build_number(build["build"]): build for build in builds}
+    usable = {number for number, build in known.items() if build["state"] in ("PROCESSING", "VALID") and not build["expired"]}
+    keep = {max(usable, default=None), max((n for n in usable if known[n]["audience"] != "INTERNAL_ONLY"), default=None)}
+    keep |= {number for number, build in known.items() if build["store"] and build["store"] not in IN_THE_STORE}
+    free = [(number in usable, number) for number in numbers if number not in keep]
+    return min(free)[1] if free else None
+
+
+def make_room(client, app):
+    """Revokes one certificate of an earlier run (`replaceable`) and deletes its profiles. False when none may go."""
+    certificates = certificates_of_runs(client)
+    number = replaceable(asc_api.find_builds(client, app, limit=200), [number for number, _ in certificates.values()])
+    if number is None:
+        return False
+    certificate, profiles = next((c, p) for c, (n, p) in certificates.items() if n == number)
+    status, payload = client.request("DELETE", f"/v1/certificates/{certificate}")
+    if status not in (200, 204, 404):
+        client.fail("Altes Verteilungszertifikat widerrufen", status, payload)
+    for profile in profiles:
+        client.request("DELETE", f"/v1/profiles/{profile}")
+    print(f"Apple erlaubt drei Verteilungszertifikate. Das von Build {number or 'ohne Nummer'} ist abgelöst und jetzt widerrufen, Apple schickt "
+          "dazu eine E-Mail.", flush=True)
+    return True
 
 
 def arrived(client, app, build):
@@ -281,6 +339,7 @@ def main(argv=None, opener=None):
     parser.add_argument("command", choices=("create", "drop", "probe"))
     parser.add_argument("--dir", required=True)
     parser.add_argument("--label", default="")
+    parser.add_argument("--app")
     parser.add_argument("--keychain", action="store_true")
     parser.add_argument("--unless-uploaded", nargs=2, metavar=("APP", "BUILD"))
     args = parser.parse_args(argv)
@@ -290,7 +349,7 @@ def main(argv=None, opener=None):
     try:
         client = asc_api.client_from_env(opener=opener, redact=workspace.state.get("hidden", ()))
         if args.command == "create":
-            create(client, workspace, args.label)
+            create(client, workspace, args.label, args.app)
             if args.keychain:
                 install(workspace, os.environ["GITHUB_ENV"])
             return 0

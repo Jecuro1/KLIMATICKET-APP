@@ -9,9 +9,13 @@
    (AlarmKit, location, background location) finds it in project.yml
  - the signing secrets alone switch nothing on in ios.yml (docs/APP_STORE_PLAN.md, T0): every step that reads one or runs
    scripts/signed_build.sh waits for the repository variable SIGNED_SIDELOAD=true, and nothing there uploads to TestFlight
+ - appstore.yml signs with the owner's account in a public repository (docs/APP_STORE_PLAN.md, T7): started by hand only, read-only
+   token, secrets only in steps that mask them, xcodebuild writes into files, nothing but symbols becomes an artifact, and no call that
+   would submit or release a version or invite anybody from outside
  - the App Store variants (docs/APP_STORE_PLAN.md §1): project.yml hands KB_FLAVOR_CONDITIONS to the app and the widget extension and
    leaves it empty for the sideload build; an `#if` names a condition that exists (a typo is never true, its code would stay in the
    store build), and the packages do not ask for one (Xcode compiles them without)
+ - no text of an App Intent names a product of Apple: App Store Connect refuses the whole build for it, after the upload (ITMS-90626)
  - the privacy manifests of the app and the widget extension (scripts/privacy_manifest.py): there, in the target, valid for Apple, and
    they name exactly the required-reason APIs the code uses – an API without a reason stops the upload
  - the widget extension and the code it shares with the app never reach the network: no URLSession, URLRequest,
@@ -22,6 +26,7 @@ import os, re, sys, collections, functools, glob, plistlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import appstore_flavor  # noqa: E402
+import check_appstore_build  # noqa: E402
 import privacy_manifest  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -295,6 +300,53 @@ def flavor_problems(root=ROOT):
     return problems
 
 
+# Where the texts of App Intents are written: titles, descriptions, parameters, phrases, names of entities and enum cases.
+INTENT_TEXT = re.compile(r'\bIntentDescription\(|\b(?:Type)?DisplayRepresentation\(|@Parameter\(|\bAppShortcut\(|\bSummary\(|'
+                         r'\b(?:LocalizedStringResource|(?:Type)?DisplayRepresentation|IntentDescription)\??\s*=\s*(?=")')
+
+
+def _literals_after(src, i):
+    """The string literals from `src[i]` on: of the whole call when a "(" stands before it, else the one literal that starts there."""
+    depth, found = (1 if src[i - 1] == "(" else 0), []
+    while i < len(src):
+        c = src[i]
+        if c == '"' or (c == "#" and RAW_START.match(src, i)):
+            end = _scan_string(src, i)[0]
+            found.append((i, src[i:end]))
+            i = end
+            if not depth:
+                break
+            continue
+        if src.startswith("//", i):
+            i = src.find("\n", i) if "\n" in src[i:] else len(src)
+            continue
+        depth += (c == "(") - (c == ")")
+        if depth <= 0:
+            break
+        i += 1
+    return found
+
+
+def intent_text_problems(root=ROOT):
+    """One message per text of an App Intent that names a product of Apple."""
+    problems = []
+    for path in swift_files("App/Sources", "Shared", "Widgets/Sources", root=root):
+        src = read_text(path)
+        if not re.search(r'^\s*import AppIntents\b', src, re.M):
+            continue
+        seen = set()
+        for match in INTENT_TEXT.finditer(src):
+            if "//" in src[src.rfind("\n", 0, match.start()) + 1:match.start()]:
+                continue
+            for at, literal in _literals_after(src, match.end()):
+                word = check_appstore_build.APPLE_PRODUCTS.search(literal)
+                if word and at not in seen:
+                    seen.add(at)
+                    rel = os.path.relpath(path, root).replace(os.sep, "/")
+                    problems.append(f"[intents] {rel}:{src.count(chr(10), 0, at) + 1}: „{word.group(0)}“ in the text of an App Intent – App Store Connect refuses the build for it (ITMS-90626)")
+    return problems
+
+
 # {folder of the bundle's PrivacyInfo.xcprivacy: where its code comes from}. The packages are linked into the binaries, so what they use
 # counts for the bundle (the widget extension links KlimaCore only, project.yml).
 PRIVACY_BUNDLES = {
@@ -429,6 +481,48 @@ def workflow_problems(root=ROOT):
     return problems
 
 
+# What the App Store workflow must never do: hand a build to App Review, release or price a version, invite testers from outside.
+PUBLIC_CALLS = re.compile(r'\b(?:reviewSubmissions?|reviewSubmissionItems|appStoreVersionSubmissions?|betaAppReviewSubmissions?|appStoreVersionReleaseRequests?|'
+                          r'appPriceSchedules?|appAvailabilities|publicLinkEnabled|betaTesterInvitations)\b')
+
+
+def appstore_workflow_problems(root=ROOT):
+    """One message per thing in appstore.yml (and the scripts it runs) that would leak from the public repository or go further than the
+    internal testers."""
+    rel = ".github/workflows/appstore.yml"
+    path = os.path.join(root, *rel.split("/"))
+    problems = []
+    for name in ["asc_api.py", *sorted(os.path.basename(p) for p in glob.glob(os.path.join(root, "scripts", "appstore_*")))]:
+        script = os.path.join(root, "scripts", name)
+        for number, line in enumerate(read_text(script).split("\n") if os.path.isfile(script) else [], 1):
+            if PUBLIC_CALLS.search(line):
+                problems.append(f"[appstore] scripts/{name}:{number}: {PUBLIC_CALLS.search(line).group(0)} – submitting, releasing and inviting are the owner's own steps in App Store Connect")
+    if not os.path.exists(path):
+        return problems
+    steps, outside = workflow_steps(read_text(path))
+    triggers = re.search(r'^on:[ \t]*(.*)\n((?:[ \t]+.*\n|\n)*)', outside + "\n", re.M)
+    names = re.findall(r'^  (\w+):', triggers.group(2), re.M) if triggers else []
+    if names != ["workflow_dispatch"] or triggers.group(1).strip():
+        problems.append(f"[appstore] {rel}: starts by hand only (workflow_dispatch) – every run signs with the owner's account")
+    if (re.findall(r'^[ \t]*permissions:[ \t]*(.*)$', outside, re.M) != [""]
+            or re.findall(r'^[ \t]+([\w-]+:[ \t]*(?:write|read))[ \t]*$', outside, re.M) != ["contents: read"]):
+        problems.append(f"[appstore] {rel}: permissions must be „contents: read“ and nothing else")
+    if not re.search(r"^\s+if:.*github\.repository\s*==\s*'[^']+'", outside, re.M):
+        problems.append(f"[appstore] {rel}: the first job needs if: github.repository == '…' – a fork has no business here")
+    if SIGNING_USE.search(outside):
+        problems.append(f"[appstore] {rel}: a signing secret outside of a step reaches every step")
+    for number, name, _, text in steps:
+        place = f"[appstore] {rel}:{number}: step „{name}“"
+        if SIGNING_USE.search(text) and "source scripts/appstore_env.sh" not in text:
+            problems.append(f"{place} reads a secret without scripts/appstore_env.sh – a pasted space would keep GitHub from hiding it")
+        if "upload-artifact" in text and not re.search(r'^\s*path:\s*\S+/dSYMs\s*$', text, re.M):
+            problems.append(f"{place} uploads something else than the dSYMs – an .ipa, an archive or a log names the account holder")
+        calls = len(re.findall(r'\bxcodebuild\s+(?:archive|-exportArchive)\b|\bxcrun\s+altool\b', text))
+        if calls != len(re.findall(r'>\s*build/[\w-]+\.log\s+2>&1', text)):
+            problems.append(f"{place} shows the output of xcodebuild or altool – it names the account holder: „> build/….log 2>&1“ and scripts/appstore_hints.py")
+    return problems
+
+
 def run_checks(root=ROOT, contract=None, allow=None):
     """All problems as printable lines."""
     contract = CONTRACT if contract is None else contract
@@ -451,7 +545,9 @@ def run_checks(root=ROOT, contract=None, allow=None):
     problems += network_problems(root, allow)
     problems += sideload_problems(root)
     problems += workflow_problems(root)
+    problems += appstore_workflow_problems(root)
     problems += flavor_problems(root)
+    problems += intent_text_problems(root)
     problems += privacy_problems(root)
     return problems
 

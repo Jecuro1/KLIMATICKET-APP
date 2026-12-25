@@ -333,6 +333,32 @@ let a = 3
 
     # --- the privacy manifests -----------------------------------------------------------------------------
 
+    # --- App Intents ----------------------------------------------------------------------------------------
+
+    def test_an_app_intent_does_not_name_a_product_of_apple(self):
+        intent = ('import AppIntents\nstruct AskIntent: AppIntent {{\n    static let title: LocalizedStringResource = "{title}"\n'
+                  '    static let description = IntentDescription(\n        "{description}", categoryName: "Zahlen")\n'
+                  '    @Parameter(title: "{parameter}", default: .trips)\n    var question: Q\n}}\n'
+                  'struct S: AppShortcutsProvider {{\n    static var appShortcuts: [AppShortcut] {{\n        AppShortcut(intent: AskIntent(),\n'
+                  '            phrases: ["Frag \\(.applicationName)", "{phrase}"], shortTitle: "Fragen")\n    }}\n}}\n')
+        fine = {"title": "Frag", "description": "Auf deinem Gerät, was die Zahl macht, bestimmst du. Mit Ananas-Smoothie.", "parameter": "Frage", "phrase": "Zahlen"}
+        self.write("Shared/Ask.swift", intent.format(**fine))
+        self.assertEqual(self.problems(), [], "„macht“ is not a Mac")
+        for place, text, line in (("title", "Frag Siri", 3), ("description", "Auf deinem iPhone.", 5), ("parameter", "Apple Health", 6), ("phrase", "Mac öffnen", 12)):
+            with self.subTest(place=place):
+                self.write("Shared/Ask.swift", intent.format(**dict(fine, **{place: text})))
+                found = self.problems()
+                self.assertEqual(len(found), 1, found)
+                self.assertTrue(found[0].startswith(f"[intents] Shared/Ask.swift:{line}: "), found[0])
+
+    def test_other_texts_may_name_the_iphone(self):
+        self.write("App/Sources/Siri.swift", 'import AppIntents\nimport SwiftUI\nstruct SiriView {\n    // IntentDescription("Siri")\n'
+                                             '    let body = Text("Frag Siri auf deinem iPhone")\n}\n')
+        self.write("App/Sources/Plain.swift", 'struct Plain {\n    let title: LocalizedStringResource = "Auf dem iPhone"\n}\n')
+        self.assertEqual(self.problems(), [])
+
+    # --- privacy manifests ---------------------------------------------------------------------------------
+
     def test_a_missing_or_broken_privacy_manifest_fails(self):
         for folder in ("App/Resources", "Widgets/Resources"):
             with self.subTest(folder=folder):
@@ -484,6 +510,77 @@ jobs:
         self.assertEqual(check.workflow_problems(ROOT), [])
 
     # --- the real repository -------------------------------------------------------------------------------
+
+    # --- the App Store workflow ----------------------------------------------------------------------------
+
+    APPSTORE = """name: App Store
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        type: choice
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'me/app'
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - name: Upload
+        env:
+          ASC_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID || secrets.ASC_KEY_ID }}
+        run: |
+          source scripts/appstore_env.sh
+          xcodebuild -exportArchive -exportPath build/upload \\
+            > build/upload.log 2>&1 || xcrun altool --upload-app > build/altool.log 2>&1
+      - name: Symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: dSYM
+          path: build/KlimaBilanz.xcarchive/dSYMs
+"""
+
+    def appstore(self, old="", new=""):
+        self.assertIn(old, self.APPSTORE)
+        self.write(".github/workflows/appstore.yml", self.APPSTORE.replace(old, new, 1) if old else self.APPSTORE)
+        return self.problems()
+
+    def test_the_app_store_workflow_keeps_to_itself(self):
+        self.assertEqual(self.appstore(), [])
+        for old, new, expected in (
+                ("  workflow_dispatch:\n", "  push:\n  workflow_dispatch:\n", "starts by hand only"),
+                ("on:\n  workflow_dispatch:\n    inputs:\n      variant:\n        type: choice\n", "on: push\n", "starts by hand only"),
+                ("  contents: read\n", "  contents: write\n", "permissions must be"),
+                ("  contents: read\n", "  contents: read\n  actions: write\n", "permissions must be"),
+                ("    runs-on: macos-26\n", "    runs-on: macos-26\n    permissions:\n      contents: write\n", "permissions must be"),
+                ("    if: github.repository == 'me/app'\n", "", "a fork has no business here"),
+                ("    runs-on: macos-26\n", "    runs-on: macos-26\n    env:\n      T: ${{ secrets.APPLE_TEAM_ID }}\n", "reaches every step"),
+                ("          source scripts/appstore_env.sh\n", "", "without scripts/appstore_env.sh"),
+                ("          path: build/KlimaBilanz.xcarchive/dSYMs\n", "          path: build/export/*.ipa\n", "something else than the dSYMs"),
+                ("          path: build/KlimaBilanz.xcarchive/dSYMs\n", "          path: |\n            build/KlimaBilanz.xcarchive/dSYMs\n            build/*.log\n",
+                 "something else than the dSYMs"),
+                (" > build/altool.log 2>&1", "", "shows the output of xcodebuild or altool")):
+            with self.subTest(new=new or old):
+                found = self.appstore(old, new)
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(expected, found[0])
+
+    def test_the_scripts_never_submit_or_invite(self):
+        self.write("scripts/asc_api.py", 'client.request("GET", "/v1/builds")\n')
+        self.write("scripts/appstore_signing.py", "x = 1\n")
+        self.assertEqual(self.appstore(), [])
+        for name, line in (("asc_api.py", 'client.request("POST", "/v1/reviewSubmissions", body)'), ("appstore_signing.py", '{"publicLinkEnabled": True}')):
+            with self.subTest(line=line):
+                self.write(f"scripts/{name}", f"y = 2\n{line}\n")
+                found = self.problems()
+                self.assertEqual(len(found), 1, found)
+                self.assertTrue(found[0].startswith(f"[appstore] scripts/{name}:2: "), found[0])
+                self.write(f"scripts/{name}", "")
+
+    # --- the repository itself -----------------------------------------------------------------------------
 
     def test_the_repository_passes(self):
         self.assertEqual(check.run_checks(ROOT), [])

@@ -299,6 +299,21 @@ class AppStoreBuildTests(unittest.TestCase):
                                          "the packages know no conditions: this phrase could never go away")
                     self.assertTrue(found, "in no literal of more than 15 bytes")
 
+    # --- App Intents ---------------------------------------------------------------------------------------
+
+    def test_texts_apple_refuses_in_app_intents(self):
+        def metadata(description):
+            return json.dumps({"actions": {"Ask": {"title": {"key": "Frag Siri nicht"[:4]}, "identifier": "OpeniPhoneIntent", "descriptionMetadata": {
+                "descriptionText": {"alternatives": [], "key": description}}, "systemProtocols": ["com.apple.link.systemProtocol.SetValue"]}}}).encode()
+        self.write(self.widget, check.INTENTS, metadata("Was die Zahl macht, bestimmst du"))
+        self.assertEqual(self.errors(), [], "identifiers are no texts")
+        for text, word in (("Entsteht auf deinem iPhone.", "iPhone"), ("Sag Siri Bescheid", "Siri"), ("Öffnet die Mac-App", "Mac")):
+            with self.subTest(text=text):
+                self.write(self.widget, check.INTENTS, metadata(text))
+                found = self.errors()
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(f"KlimaBilanzWidgets.appex: ein Kurzbefehl-Text nennt „{word}“", found[0])
+
     # --- compile conditions --------------------------------------------------------------------------------
 
     @staticmethod
@@ -318,6 +333,11 @@ class AppStoreBuildTests(unittest.TestCase):
                 found = self.errors(build_log=log)
                 self.assertEqual(len(found), 1, found)
                 self.assertIn(expected, found[0])
+        # Nothing to read is no proof against the app: a warning while compile-outs are pending, an error for the build that counts.
+        errors, warnings, _ = check.check(self.app, check.appstore_flavor.parse_conditions(STORE), build_log="", allow_pending=True)
+        self.assertEqual(errors, [])
+        self.assertEqual(sum(line.endswith(check.NOT_CHECKED) for line in warnings), 2)
+        self.assertEqual(len(self.errors(build_log="")), 2)
 
     # --- signature -----------------------------------------------------------------------------------------
 

@@ -12,6 +12,7 @@ What it checks, in the app and in every extension inside it:
     (scripts/privacy_manifest.py)
   · Info.plist: what the conditions rule out (scripts/appstore_plist.py), iPhone only, one version for app and extension
   · AppConfig.json: no address of a service the variant does not have
+  · App Intents (Shortcuts, widgets): no text names a product of Apple – App Store Connect refuses the build for it (ITMS-90626)
   · leftover texts: a phrase per feature that the conditions compile out, searched in the data of the binaries and in the text files of
     the bundle (App Intents titles and phrases). The code would be switched off, but still in the app: App Review Guideline 2.5.19
 The upload workflow runs it without --allow-pending. Nothing here prints entitlement values: they carry the Team ID, and the logs are public."""
@@ -76,6 +77,12 @@ PENDING = {"APPSTORE": "T2", "NOLIVE": "T3", "NOACCOUNTS": "T4"}
 
 # NOLIVE: words that would promise a live feature in a permission text.
 LIVE_WORDS = re.compile(r"ÖBB|Wecker|Radar|Abfahrt|Live-|Echtzeit|verfolg", re.I)
+
+# App Store Connect refuses „App Intent description "…" cannot contain "iphone"“ (ITMS-90626), after the upload. Apple does not publish the
+# list: iphone, mac, siri and apple are known from refused builds, the others are of the same kind.
+APPLE_PRODUCTS = re.compile(r"(?<![^\W\d_])(?:iphones?|ipads?|ipod|siri|apple|mac(?:s|os|book)?|imac|ios|ipados|watchos|airpods|homepod|carplay|"
+                            r"facetime|imessage|icloud)(?![^\W\d_])", re.I)
+INTENTS = os.path.join("Metadata.appintents", "extract.actionsdata")
 
 # Sections without any text of ours: machine code, call stubs, unwind tables.
 CODE_SECTIONS = {"__text", "__stubs", "__objc_stubs", "__stub_helper", "__unwind_info", "__eh_frame"}
@@ -270,6 +277,21 @@ def config_problems(app, conditions):
     return [f"{app.name}: AppConfig.json nennt {key} ({why}) – {variable} muss leer sein" for key, variable, why in empty if config.get(key)]
 
 
+def intent_problems(found):
+    """Texts of the App Intents that would get the build refused. Xcode writes each of them as {"key": text}."""
+    problems = []
+    for bundle in found:
+        if not os.path.exists(bundle.file(INTENTS)):
+            continue
+        with open(bundle.file(INTENTS), encoding="utf-8") as f:
+            metadata = json.load(f)
+        for text in dict.fromkeys(text for key, text in texts(metadata) if key.endswith(".key")):
+            word = APPLE_PRODUCTS.search(text)
+            if word:
+                problems.append(f"{bundle.name}: ein Kurzbefehl-Text nennt „{word.group(0)}“, Apple lehnt den Build dafür ab (ITMS-90626) – {text}")
+    return problems
+
+
 def readable(path):
     """A text file as UTF-8; JSON without its \\u and \\/ escapes, so a phrase is found the way it is written in the source."""
     with open(path, "rb") as f:
@@ -394,6 +416,7 @@ def check(app, conditions, version=None, build=None, signed=False, app_group=Non
         if not problems:
             fine.append(f"{bundle.name}/{MANIFEST}: {privacy_manifest.describe(privacy_manifest.load(bundle.file(MANIFEST)))}")
     warnings += collected_data_hint(found[0], conditions)
+    errors += intent_problems(found)
     problems = info_problems(found, conditions, version, build) + config_problems(found[0], conditions)
     errors += problems
     if not problems:

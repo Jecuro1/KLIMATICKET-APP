@@ -8,8 +8,8 @@ name: App Store
 #   • only_prepare: looks at App Store Connect and changes nothing (Linux, a minute). With probe it also makes a certificate and two
 #     profiles and deletes them again: the only way to see whether the key may sign and both App IDs have the App Group
 # Signing: per run a new Apple Distribution certificate and two App Store profiles through the App Store Connect API
-# (scripts/appstore_signing.py). A run that uploads nothing takes them back; those of an uploaded build stay, because Apple may reject a
-# build whose certificate is revoked.
+# (scripts/appstore_signing.py). A run that uploads nothing takes them back. Those of an uploaded build stay, because Apple may declare a
+# build invalid whose certificate is revoked; when Apple allows no further certificate, the one of the oldest replaced build makes room.
 # Secrets: APPLE_TEAM_ID, APPSTORE_API_KEY_ID, APPSTORE_API_ISSUER_ID, APPSTORE_API_KEY_P8 (team key with the role Admin); the names
 # ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, ASC_KEY_BASE64 work too.
 # PUBLIC repository: the output of xcodebuild goes into files on the runner, only scrubbed lines are printed (scripts/appstore_hints.py),
@@ -200,7 +200,7 @@ jobs:
           echo "BUILD=$BUILD" >> "$GITHUB_ENV"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
           echo "KlimaBilanz $VERSION ($BUILD)"
-          python3 scripts/appstore_signing.py create --dir "$RUNNER_TEMP/sign" --label "$BUILD.$GITHUB_RUN_ATTEMPT" --keychain
+          python3 scripts/appstore_signing.py create --dir "$RUNNER_TEMP/sign" --label "$BUILD.$GITHUB_RUN_ATTEMPT" --app "$APP" --keychain
 
       - name: Archivieren
         run: |
@@ -310,7 +310,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Warten, bis Apple den Build verarbeitet hat
+      - name: Warten, bis die internen Tester ihn haben
         env:
           APP: ${{ needs.prepare.outputs.app }}
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -324,7 +324,7 @@ jobs:
           set -euo pipefail
           source scripts/appstore_env.sh
           set +e
-          python3 scripts/asc_api.py testflight --app "$APP" --version "$VERSION" --build "$BUILD" --wait 6000 | tee report.txt
+          python3 scripts/asc_api.py testflight --app "$APP" --version "$VERSION" --build "$BUILD" --wait 6000 --assign | tee report.txt
           CODE=${PIPESTATUS[0]}
           set -e
           { echo "### KlimaBilanz $VERSION ($BUILD)"; echo; sed 's/^/- /' report.txt; } >> "$GITHUB_STEP_SUMMARY"
@@ -332,6 +332,6 @@ jobs:
             0) echo "::notice title=TestFlight::KlimaBilanz $VERSION ($BUILD) ist bei den internen Testern." ;;
             4) echo "::warning title=TestFlight::Apple arbeitet noch an $VERSION ($BUILD). Später mit only_prepare noch einmal nachsehen." ;;
             5) echo "::error title=TestFlight::Apple hat $VERSION ($BUILD) abgelehnt, die Gründe stehen im Log dieses Schritts."; exit 1 ;;
-            6) echo "::warning title=TestFlight::$VERSION ($BUILD) ist fertig, aber keine interne Testergruppe bekommt ihn: App Store Connect › KlimaBilanz › TestFlight › Interne Tests." ;;
+            6) echo "::warning title=TestFlight::$VERSION ($BUILD) ist fertig, aber keine interne Testergruppe bekommt ihn: App Store Connect › KlimaBilanz › TestFlight › links unter Interne Tests auf + › Gruppe anlegen und dich als Tester hinzufügen." ;;
             *) exit "$CODE" ;;
           esac

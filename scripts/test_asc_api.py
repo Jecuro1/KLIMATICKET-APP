@@ -14,6 +14,7 @@ import unittest
 import urllib.error
 import urllib.parse
 import zipfile
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import asc_api  # noqa: E402
@@ -455,7 +456,7 @@ class FakeStore:
         "/v1/bundleIds": {"filter[identifier]", "limit"},
         "/v1/bundleIds/B1/bundleIdCapabilities": set(),   # `limit` is in Apple's reference, but refused
         "/v1/builds": {"filter[app]", "filter[version]", "filter[preReleaseVersion.version]", "fields[builds]", "fields[preReleaseVersions]",
-                       "fields[buildBetaDetails]", "include", "sort", "limit"},
+                       "fields[buildBetaDetails]", "fields[appStoreVersions]", "include", "sort", "limit"},
         "/v1/apps/A1/buildUploads": {"filter[cfBundleVersion]", "fields[buildUploads]", "limit"},
         "/v1/betaGroups": {"filter[app]", "filter[isInternalGroup]", "fields[betaGroups]", "limit"},
         "/v1/betaGroups/G1/betaTesters": {"fields[betaTesters]", "limit"},
@@ -463,12 +464,15 @@ class FakeStore:
 
     def __init__(self, builds=(), uploads=(), groups=(), testers=()):
         self.builds, self.uploads = (x if callable(x) else (lambda value=x: value) for x in (builds, uploads))
-        self.groups, self.testers, self.queries = groups, testers, []
+        self.groups, self.testers, self.queries, self.assigned = groups, testers, [], []
 
     def __call__(self, request, timeout=None):
         url = urllib.parse.urlsplit(request.full_url)
         query = dict(urllib.parse.parse_qsl(url.query))
         self.queries.append((url.path, query))
+        if (request.get_method(), url.path) == ("POST", "/v1/betaGroups/G1/relationships/builds"):
+            self.assigned += [item["id"] for item in json.loads(request.data)["data"]]
+            return FakeResponse(204, None)
         unknown = set(query) - self.ALLOWED.get(url.path, set())
         if url.path not in self.ALLOWED or unknown:
             body = json.dumps({"errors": [{"title": "A parameter has an invalid value", "detail": f"{url.path} {sorted(unknown)}"}]})
@@ -557,36 +561,41 @@ class AppStoreTests(unittest.TestCase):
         self.assertNotIn("name", json.dumps(asked))
         self.assertIn("noch keine", run_cli(["testflight", "--app", "A1"], FakeStore())[1])
 
-    def wait(self, builds, uploads=(), seconds=300):
-        """(exit code, lines) of a wait where every look at Apple costs 30 seconds."""
-        now, said = [0.0], []
-        fake = asc_api.Client(lambda: "TOKEN", opener=FakeStore(builds, uploads, groups=[True]))
+    def wait(self, builds, uploads=(), seconds=3600, group=True):
+        """(exit code, lines, seconds waited, builds given to the group); every look at Apple costs 30 seconds."""
+        now, said, store = [0.0], [], FakeStore(builds, uploads, groups=[group])
         original = asc_api.wait_for_build
 
-        def waiting(client, app, version, build, wait, say):
-            return original(client, app, version, build, wait, say, sleep=lambda s: now.__setitem__(0, now[0] + s), clock=lambda: now[0])
-        asc_api.wait_for_build = waiting
-        try:
-            return asc_api.testflight(fake, "A1", "1.5.0", "1001", seconds, said.append), said, now[0]
-        finally:
-            asc_api.wait_for_build = original
+        def waiting(*arguments):
+            return original(*arguments, sleep=lambda s: now.__setitem__(0, now[0] + s), clock=lambda: now[0])
+        with mock.patch.object(asc_api, "wait_for_build", waiting):
+            code = asc_api.testflight(asc_api.Client(lambda: "TOKEN", opener=store), "A1", "1.5.0", "1001", seconds, True, said.append)
+        return code, said, now[0], store.assigned
 
     def test_waits_until_the_testers_have_it(self):
-        steps = iter([[], [], [("1.5.0", "1001", "PROCESSING", None)], [("1.5.0", "1001", "VALID", "PROCESSING")]])
-        code, said, waited = self.wait(lambda: next(steps, [("1.5.0", "1001", "VALID", "IN_BETA_TESTING")]))
-        self.assertEqual((code, waited), (0, 120.0))
+        ready = [("1.5.0", "1001", "VALID", "READY_FOR_BETA_TESTING")]
+        steps = iter([[], [], [("1.5.0", "1001", "PROCESSING", None)], [("1.5.0", "1001", "VALID", "PROCESSING")], ready, ready])
+        code, said, waited, assigned = self.wait(lambda: next(steps, [("1.5.0", "1001", "VALID", "IN_BETA_TESTING")]))
+        self.assertEqual((code, waited, assigned), (0, 180.0, []), "a group that gets every build refuses an assignment")
         self.assertEqual(said[1:], ["1.5.0 (1001) · Apple hat ihn noch nicht in der Liste", "1.5.0 (1001) · Apple verarbeitet ihn noch",
                                     "1.5.0 (1001) · verarbeitet · noch nicht bereit · nur für interne Tester",
+                                    "1.5.0 (1001) · verarbeitet · bereit, aber keiner internen Gruppe zugeteilt · nur für interne Tester",
                                     "1.5.0 (1001) · verarbeitet · bei den internen Testern · nur für interne Tester"])
 
+    def test_a_group_without_every_build_gets_this_one_once(self):
+        steps = iter([[("1.5.0", "1001", "VALID", "READY_FOR_BETA_TESTING")]] * 3)
+        code, _, _, assigned = self.wait(lambda: next(steps, [("1.5.0", "1001", "VALID", "IN_BETA_TESTING")]), group=False)
+        self.assertEqual((code, assigned), (0, ["X0"]))
+
     def test_says_when_no_group_gets_it_when_apple_refuses_and_when_time_is_up(self):
-        self.assertEqual(self.wait([("1.5.0", "1001", "VALID", "READY_FOR_BETA_TESTING")])[0], 6)
-        self.assertEqual(self.wait([("1.5.0", "1001", "VALID", "MISSING_EXPORT_COMPLIANCE")])[0], 6)
+        self.assertEqual(self.wait([("1.5.0", "1001", "VALID", "READY_FOR_BETA_TESTING")])[0:3:2], (6, 900.0))
+        self.assertEqual(self.wait([("1.5.0", "1001", "VALID", "READY_FOR_BETA_TESTING")], seconds=60)[0:3:2], (6, 60.0))
+        self.assertEqual(self.wait([("1.5.0", "1001", "VALID", "MISSING_EXPORT_COMPLIANCE")])[0:3:2], (6, 0.0))
         self.assertEqual(self.wait([("1.5.0", "1001", "PROCESSING", None)], seconds=90)[0], 4)
         self.assertEqual(self.wait([], seconds=90)[0], 4)
         reason = [("1001", "FAILED", [("90626", "Invalid Siri Support. Contact erika@example.com")])]
         for builds in ([], [("1.5.0", "1001", "INVALID", None)]):
-            code, said, waited = self.wait(builds, reason)
+            code, said, waited, _ = self.wait(builds, reason)
             self.assertEqual((code, waited), (5, 0.0))
             self.assertIn("Fehler 90626: Invalid Siri Support. Contact <…>", said)
 

@@ -30,10 +30,10 @@ scripts/appstore_signing.py):
       Exit code 3 when the App ID or one of its capabilities is missing.
   next-build --app APP [--at-least N]
       A build number above everything App Store Connect knows, uploads that failed included, and not below N.
-  testflight --app APP [--version V --build N [--wait SECONDS]]
-      The internal groups (how many testers, how far they are) and the builds. With --build: that build, and with --wait until Apple has
-      processed it. Exit codes: 0 internal testers have it, 4 Apple still works on it, 5 Apple refused it, 6 processed, but no internal
-      group gets it.
+  testflight --app APP [--version V --build N [--wait SECONDS] [--assign]]
+      The internal groups (how many testers, how far they are) and the builds. With --build: that build, and with --wait until the testers
+      have it. --assign also gives it to internal groups that do not get every build by themselves. Exit codes: 0 internal testers have it,
+      4 Apple still works on it, 5 Apple refused it, 6 processed, but no internal group gets it.
 
 Environment: ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH (a .p8 written by `key`) for the API commands. KB_OPENSSL: another openssl than
 the first in PATH. Names, e-mail addresses and the name of a tester group are never asked for or printed.
@@ -504,11 +504,12 @@ def related(payload):
 
 
 def find_builds(client, app, version=None, build=None, limit=5):
-    """The newest builds as dictionaries: version, build, state, audience, internal (InternalBetaState), compliance_known, expired."""
-    query = {"filter[app]": app, "sort": "-uploadedDate", "limit": str(limit), "include": "preReleaseVersion,buildBetaDetail",
-             "fields[builds]": "version,uploadedDate,processingState,buildAudienceType,usesNonExemptEncryption,expired,"
-                               "preReleaseVersion,buildBetaDetail",
-             "fields[preReleaseVersions]": "version", "fields[buildBetaDetails]": "internalBuildState"}
+    """The newest builds as dictionaries: id, version, build, state, audience, internal (InternalBetaState), expired, store (the state of the
+    App Store version it belongs to, or None)."""
+    query = {"filter[app]": app, "sort": "-uploadedDate", "limit": str(limit), "include": "preReleaseVersion,buildBetaDetail,appStoreVersion",
+             "fields[builds]": "version,uploadedDate,processingState,buildAudienceType,expired,preReleaseVersion,buildBetaDetail,appStoreVersion",
+             "fields[preReleaseVersions]": "version", "fields[buildBetaDetails]": "internalBuildState",
+             "fields[appStoreVersions]": "appVersionState"}
     if version:
         query["filter[preReleaseVersion.version]"] = version
     if build:
@@ -519,13 +520,13 @@ def find_builds(client, app, version=None, build=None, limit=5):
     known, found = related(payload), []
     for item in payload.get("data", []):
         def linked(name):
-            data = (item.get("relationships", {}).get(name) or {}).get("data") or {}
-            return known.get((data.get("type"), data.get("id")), {}).get("attributes", {})
-        attrs = item.get("attributes", {})
-        found.append({"id": item["id"], "version": linked("preReleaseVersion").get("version", "?"), "build": attrs.get("version", "?"),
+            data = (item.get("relationships", {}).get(name) or {}).get("data")
+            return known.get((data["type"], data["id"]), {}).get("attributes", {}) if data else None
+        attrs, store = item.get("attributes", {}), linked("appStoreVersion")
+        found.append({"id": item["id"], "version": (linked("preReleaseVersion") or {}).get("version", "?"), "build": attrs.get("version", "?"),
                       "state": attrs.get("processingState", "?"), "audience": attrs.get("buildAudienceType"),
-                      "internal": linked("buildBetaDetail").get("internalBuildState"), "expired": bool(attrs.get("expired")),
-                      "compliance_known": attrs.get("usesNonExemptEncryption") is not None})
+                      "internal": (linked("buildBetaDetail") or {}).get("internalBuildState"), "expired": bool(attrs.get("expired")),
+                      "store": None if store is None else store.get("appVersionState", "?")})
     return found
 
 
@@ -587,8 +588,20 @@ def describe_groups(groups):
     return "\n".join(lines)
 
 
-def wait_for_build(client, app, version, build, seconds, say, sleep=time.sleep, clock=time.monotonic, pause=30):
-    """Polls until Apple has processed the build. Returns the build (or None: never seen) and says every change once."""
+def assign_build(client, groups, build):
+    """Gives a build to the internal groups that do not get every build by themselves (those refuse an assignment)."""
+    for group in groups:
+        if not group["all_builds"]:
+            status, payload = client.request("POST", f"/v1/betaGroups/{group['id']}/relationships/builds",
+                                             {"data": [{"type": "builds", "id": build["id"]}]})
+            if status not in (204, 409):   # 409: it is already there
+                client.fail("Build der internen Testergruppe zuteilen", status, payload)
+
+
+def wait_for_build(client, app, version, build, seconds, say, assign=None, sleep=time.sleep, clock=time.monotonic, pause=30, settle=900):
+    """Polls until the internal testers have the build, or until it is clear that they will not. Returns the build (or None: never seen) and
+    says every change once. Apple hands a processed build to the groups a little later (the first one after half a minute), so „ready, but
+    in no group“ only counts after `settle` seconds. `assign(build)` is called once when it is ready."""
     deadline, last = clock() + seconds, None
     while True:
         found = find_builds(client, app, version, build, limit=1)
@@ -600,7 +613,12 @@ def wait_for_build(client, app, version, build, seconds, say, sleep=time.sleep, 
         if current and current["state"] in ("INVALID", "FAILED"):
             return current
         if current and current["state"] == "VALID" and current["internal"] not in (None, "PROCESSING"):
-            return current
+            if current["internal"] != "READY_FOR_BETA_TESTING":
+                return current
+            if assign:
+                assign(current)
+                assign = None
+            deadline, settle = min(deadline, clock() + settle), float("inf")
         if not current and upload_problems(client, app, build)[0] == "FAILED":
             return None
         if clock() >= deadline:
@@ -608,9 +626,10 @@ def wait_for_build(client, app, version, build, seconds, say, sleep=time.sleep, 
         sleep(pause)
 
 
-def testflight(client, app, version=None, build=None, wait=0, say=print):
+def testflight(client, app, version=None, build=None, wait=0, assign=False, say=print):
     """Prints the internal groups and the builds; returns the exit code described at the top."""
-    say(describe_groups(internal_groups(client, app)))
+    groups = internal_groups(client, app)
+    say(describe_groups(groups))
     if not build:
         builds = find_builds(client, app, version)
         for item in builds:
@@ -618,7 +637,7 @@ def testflight(client, app, version=None, build=None, wait=0, say=print):
         if not builds:
             say("Noch kein Build in App Store Connect")
         return 0
-    current = wait_for_build(client, app, version, build, wait, say)
+    current = wait_for_build(client, app, version, build, wait, say, (lambda ready: assign_build(client, groups, ready)) if assign else None)
     state, lines = upload_problems(client, app, build)
     for line in lines:
         say(line)
@@ -671,6 +690,7 @@ def main(argv=None, opener=None):
     p_tf.add_argument("--version")
     p_tf.add_argument("--build")
     p_tf.add_argument("--wait", type=int, default=0, metavar="SECONDS")
+    p_tf.add_argument("--assign", action="store_true")
     args = parser.parse_args(argv)
 
     try:
@@ -729,7 +749,7 @@ def main(argv=None, opener=None):
             print(max(highest_build(client_from_env(opener=opener), args.app) + 1, args.at_least))
             return 0
         if args.command == "testflight":
-            return testflight(client_from_env(opener=opener), args.app, args.version, args.build, args.wait,
+            return testflight(client_from_env(opener=opener), args.app, args.version, args.build, args.wait, args.assign,
                               say=lambda line: print(line, flush=True))
     except AscError as error:
         notice("error", str(error))
