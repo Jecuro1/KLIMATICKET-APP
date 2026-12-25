@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Signed builds with cloud-managed signing – an App Store Connect API key, no certificates or profiles in the repo:
 #   1. one archive (Release, automatic signing, native Sign in with Apple)
-#   2. TestFlight: export + upload to App Store Connect           (skip with TESTFLIGHT=false)
+#   2. TestFlight: export + upload to App Store Connect           (only with TESTFLIGHT=true; ios.yml never sets it –
+#      this archive is the sideload flavor, which does not belong in App Store Connect, docs/APP_STORE_PLAN.md T0)
 #   3. Direct install (ADHOC=true – release runs): ad-hoc export ("release-testing") of app + widget for every
 #      registered iPhone → $OTA_DIR/KlimaBilanz-<version>-adhoc.ipa + AppIcon-57.png + AppIcon-512.png.
 #      manifest.plist and update.json's otaManifestURL follow in the "Release metadata" step (docs/DIREKT_INSTALLIEREN.md).
@@ -21,6 +22,11 @@ BUNDLE_IDS=(--bundle-id com.knitelarlberg.klimabilanz --bundle-id com.knitelarlb
 summary() { printf '%s\n' "$*" >> "$SUMMARY"; }
 problem() { echo "::error title=$1::$2"; summary "| $1 | ❌ $2 |"; }
 log_errors() { grep -E "error:|Error Domain|No profiles|requires a provisioning profile" "$1" | sort -u | head -60 || true; tail -25 "$1"; }
+
+if [ "${ADHOC:-false}" != "true" ] && [ "${TESTFLIGHT:-false}" != "true" ]; then
+  echo "Weder ADHOC=true noch TESTFLIGHT=true – kein signierter Build."
+  exit 0
+fi
 
 mkdir -p build
 summary "### Signierter Build $VERSION ($BUILD)"
@@ -69,8 +75,8 @@ PLIST
 }
 
 # ---------------------------------------------------------------- TestFlight
-if [ "${TESTFLIGHT:-auto}" = "false" ]; then
-  summary "| TestFlight | übersprungen (Variable TESTFLIGHT=false) |"
+if [ "${TESTFLIGHT:-false}" != "true" ]; then
+  summary "| TestFlight | übersprungen (nur mit TESTFLIGHT=true) |"
 else
   export_options app-store-connect upload build/ExportOptions-TestFlight.plist
   if xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist build/ExportOptions-TestFlight.plist \
@@ -79,7 +85,7 @@ else
     summary "| TestFlight | ✅ hochgeladen – nach Apples Verarbeitung in TestFlight |"
   else
     log_errors build/export-testflight.log
-    problem "TestFlight" "Upload fehlgeschlagen (App in App Store Connect angelegt? Ohne TestFlight: Variable TESTFLIGHT=false)"
+    problem "TestFlight" "Upload fehlgeschlagen (App in App Store Connect angelegt?)"
   fi
 fi
 

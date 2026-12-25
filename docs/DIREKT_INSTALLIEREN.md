@@ -19,7 +19,7 @@ Computer, ohne AltStore/SideStore und ohne App Store. Alles in dieser Anleitung 
 
 1. [Apple Developer Program beitreten](#1-apple-developer-program-beitreten)
 2. [App-Store-Connect-API-Schlüssel anlegen](#2-app-store-connect-api-schlüssel-anlegen)
-3. [Vier Secrets in GitHub eintragen](#3-secrets-in-github-eintragen)
+3. [Vier Secrets und einen Schalter in GitHub eintragen](#3-secrets-in-github-eintragen)
 4. [UDID des iPhones anzeigen](#4-udid-des-iphones-anzeigen)
 5. [„Gerät registrieren“ starten](#5-gerät-registrieren-starten)
 6. [Release bauen](#6-release-bauen)
@@ -88,12 +88,15 @@ Zeilenumbrüche, die beim Kopieren verloren gehen, und typografische Gedankenstr
 Die Secrets sind verschlüsselt und tauchen in keinem Log auf. (`ASC_KEY_BASE64` – Base64 der `.p8`-Datei – geht
 weiterhin, falls du es schon gesetzt hast; `ASC_KEY_P8` hat Vorrang.)
 
-**Optional**, Tab **Variables** → **New repository variable**:
+**Einschalten**, Tab **Variables** → **New repository variable** (die Secrets allein ändern nichts – sie dienen auch
+dem Weg in den App Store):
 
 | Name | Wert | Wozu |
 |------|------|------|
-| `TESTFLIGHT` | `false` | Kein TestFlight-Upload. Ohne diese Variable lädt CI jeden Release-Build zusätzlich zu TestFlight hoch – das klappt erst, wenn die App in App Store Connect angelegt ist (§4 in [SETUP.md](SETUP.md)); bis dahin steht im Lauf nur ein Hinweis, das Release kommt trotzdem. |
-| `OTA_BASE_URL` | `https://<Worker-Adresse>/v1/ota` | Nur falls die Installation aus GitHub hängen bleibt (siehe [Fehlerbehebung](#fehlerbehebung)). |
+| `SIGNED_SIDELOAD` | `true` | Schaltet den signierten Build für „Direkt installieren“ ein. Ohne diese Variable baut CI wie bisher nur die unsignierte `.ipa`. |
+| `OTA_BASE_URL` (optional) | `https://<Worker-Adresse>/v1/ota` | Nur falls die Installation aus GitHub hängen bleibt (siehe [Fehlerbehebung](#fehlerbehebung)). |
+
+Dieser Build geht nie zu TestFlight oder in den App Store – dorthin führt ein eigener Weg ([SETUP.md](SETUP.md) §4).
 
 ## 4. UDID des iPhones anzeigen
 
@@ -128,8 +131,9 @@ er irgendetwas ausgibt. Weitere iPhones: Schritte 4–5 wiederholen (Apple erlau
 > Releases dieses Repos öffentlich sind, kann jeder die Ad-hoc-`.ipa` laden und diese Angaben auslesen – installieren
 > kann sie trotzdem nur ein registriertes iPhone. Eine UDID allein erlaubt keinen Zugriff auf dein iPhone oder deine
 > Daten; registriere aber nur iPhones, deren Besitzer damit einverstanden sind. Wer das nicht möchte, richtet
-> „Direkt installieren“ nicht ein (ohne registriertes iPhone baut CI keine Ad-hoc-`.ipa`) oder entfernt die Geräte
-> wieder (developer.apple.com › *Devices* → deaktivieren; ab dem nächsten Release sind sie nicht mehr enthalten).
+> „Direkt installieren“ nicht ein (fehlt der Schalter `SIGNED_SIDELOAD` oder ein registriertes iPhone, baut CI keine
+> Ad-hoc-`.ipa`) oder entfernt die Geräte wieder (developer.apple.com › *Devices* → deaktivieren; ab dem nächsten
+> Release sind sie nicht mehr enthalten).
 
 ## 6. Release bauen
 
@@ -186,7 +190,8 @@ lädt das Update (Fortschritt am App-Symbol) → danach wieder öffnen. **Deine 
   dieses Builds: Schritt 5 für dieses iPhone ausführen, dann ein neues Release (Schritt 6). Die Zusammenfassung des
   iOS-Laufs zeigt, für wie viele iPhones der Build ist.
 - **Kein „Jetzt installieren“ in der App** – entweder hat das Release keinen Ad-hoc-Build (Zusammenfassung des
-  iOS-Laufs, Abschnitt *Signierter Build*), oder du nutzt noch die AltStore/SideStore-App: Die bleibt bei ihrem Store
+  iOS-Laufs, Abschnitt *Signierter Build*; fehlt der Abschnitt, ist die Variable `SIGNED_SIDELOAD` nicht `true`, Schritt 3),
+  oder du nutzt noch die AltStore/SideStore-App: Die bleibt bei ihrem Store
   (sonst entstünde jedes Mal eine zweite App); umsteigen wie in [Schritt 7](#das-erste-mal-umstieg-von-sidestorealtstore).
 - **Die Installation bleibt bei „Warten …“ stehen oder meldet „Verbindung zu github.com nicht möglich“** – GitHub
   leitet Release-Downloads auf einen Speicher-Server weiter. iOS folgt dem normalerweise; falls nicht: Variable
@@ -196,17 +201,16 @@ lädt das Update (Fortschritt am App-Symbol) → danach wieder öffnen. **Deine 
 - **Signierter Build rot markiert** (Annotation im iOS-Lauf; das normale Release kommt trotzdem):
   „API-Schlüssel nicht lesbar“ → `ASC_KEY_P8` neu einfügen, komplett mit BEGIN/END-Zeilen ·
   „HTTP 401“ → Schlüssel-ID, Issuer-ID und Schlüssel gehören nicht zusammen · „HTTP 403“ oder Signierfehler beim
-  Export → Schlüssel mit Zugriff **Admin** neu anlegen · „TestFlight: Upload fehlgeschlagen“ → App in App Store Connect
-  anlegen oder Variable `TESTFLIGHT` = `false`.
+  Export → Schlüssel mit Zugriff **Admin** neu anlegen.
 - **„Gerät registrieren“ rot** – „Secrets fehlen“: Namen genau wie in Schritt 3 · „keine gültige UDID“: noch einmal
   über Schritt 4 kopieren · „HTTP 409“: Geräte-Limit des Mitgliedsjahres erreicht.
 
 ## Technik (für Neugierige)
 
-- **CI** (`.github/workflows/ios.yml`, Schritt *Signed build*, `scripts/signed_build.sh`): Nur wenn `APPLE_TEAM_ID`,
-  `ASC_KEY_ID`, `ASC_ISSUER_ID` und `ASC_KEY_P8` (oder `ASC_KEY_BASE64`) gesetzt sind. Ein Archiv, daraus
-  (a) TestFlight-Upload (`app-store-connect`, abschaltbar mit `TESTFLIGHT=false`) und – nur bei Releases –
-  (b) Ad-hoc-Export (`release-testing`) mit automatischer Cloud-Signierung
+- **CI** (`.github/workflows/ios.yml`, Schritt *Signed build*, `scripts/signed_build.sh`): Nur bei Releases, nur mit der
+  Variable `SIGNED_SIDELOAD` = `true` (`scripts/check_integration.py` prüft diese Sperre) und nur wenn `APPLE_TEAM_ID`,
+  `ASC_KEY_ID`, `ASC_ISSUER_ID` und `ASC_KEY_P8` (oder `ASC_KEY_BASE64`) gesetzt sind. Ein Archiv, daraus der
+  Ad-hoc-Export (`release-testing`) mit automatischer Cloud-Signierung
   (`-allowProvisioningUpdates -authenticationKeyPath/-ID/-IssuerID`) für App **und** Widget. Vorher löscht
   `scripts/asc_api.py refresh-adhoc` Ad-hoc-Profile, denen ein registriertes iPhone fehlt oder die in weniger als
   30 Tagen ablaufen (Profile lassen sich nicht ändern) – der Export erstellt sie mit allen Geräten neu; `check-ipa` vergleicht danach die Geräteliste. Ein Fehler

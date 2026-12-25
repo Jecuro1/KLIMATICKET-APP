@@ -7,6 +7,8 @@
    so the entitlements it is signed with (App/Supporting/*-Sideload.entitlements) may hold nothing that needs a paid account,
    UIBackgroundModes stay on a short list that needs no entitlement, and a framework that wants a usage string in Info.plist
    (AlarmKit, location, background location) finds it in project.yml
+ - the signing secrets alone switch nothing on in ios.yml (docs/APP_STORE_PLAN.md, T0): every step that reads one or runs
+   scripts/signed_build.sh waits for the repository variable SIGNED_SIDELOAD=true, and nothing there uploads to TestFlight
  - the widget extension and the code it shares with the app never reach the network: no URLSession, URLRequest,
    HafasClient or LiveDataService in Widgets/ or Shared/ (docs/WIDGETS.md §1 – widgets only read the App Group cache;
    Shared/ is compiled into the extension too, so a network call there would run inside it). Comments and the text of string
@@ -229,6 +231,81 @@ def sideload_problems(root=ROOT, allowed_entitlements=None, allowed_modes=None):
     return problems
 
 
+# ios.yml builds the sideload flavor on every push. The App Store secrets live in the same repository, so a step there that reads
+# one (or runs the signed build) needs the owner's explicit switch, and none of them may sit in a workflow- or job-wide `env:`.
+SIGNING_USE = re.compile(r'\bsecrets\.(?:ASC_\w+|APPSTORE_\w+|APPLE_TEAM_ID)\b|\bsecrets\s*\[|\btoJSON\(\s*secrets\b|\bsigned_build\.sh\b')
+SIGNED_GATE = re.compile(r"\bvars\.SIGNED_SIDELOAD\s*==\s*'true'")
+
+
+def workflow_steps(text):
+    """The steps of a GitHub workflow as (first line number, name, condition, text), plus the text outside of them. Line based, for
+    our own workflows (the CI runner has no YAML parser): a step starts at a `- ` item of a `steps:` list and ends before the next
+    item or at the end of the list. Comment lines are left out, folded `if: >-` conditions are joined."""
+    steps, outside = [], []
+    current, item_indent, list_indent = None, None, None
+    for number, line in enumerate(text.split("\n"), 1):
+        stripped = line.strip()
+        indent = len(line) - len(line.lstrip())
+        if stripped.startswith("#"):
+            continue
+        if list_indent is not None and stripped and indent <= list_indent and not (indent == list_indent and stripped.startswith("- ")):
+            current, item_indent, list_indent = None, None, None
+        if list_indent is None:
+            outside.append(line)
+            if re.match(r'\s*steps:\s*$', line):
+                list_indent = indent
+            continue
+        if stripped.startswith("- ") and (item_indent is None or indent == item_indent):
+            item_indent = indent
+            current = [number, [line.replace("- ", "  ", 1)]]
+            steps.append(current)
+        elif current is not None:
+            current[1].append(line)
+    out = []
+    for number, lines in steps:
+        name, condition = "", ""
+        key_indent = len(lines[0]) - len(lines[0].lstrip())
+        for i, line in enumerate(lines):
+            m = re.match(r'(\s*)(name|if):\s*(.*)$', line)
+            if not m or len(m.group(1)) != key_indent:
+                continue
+            value = m.group(3).strip()
+            if re.fullmatch(r'[|>][+-]?', value):
+                folded = []
+                for follow in lines[i + 1:]:
+                    if follow.strip() and len(follow) - len(follow.lstrip()) <= key_indent:
+                        break
+                    folded.append(follow.strip())
+                value = " ".join(part for part in folded if part)
+            if m.group(2) == "name":
+                name = value
+            else:
+                condition = value
+        out.append((number, name, condition, "\n".join(lines)))
+    return out, "\n".join(outside)
+
+
+def workflow_problems(root=ROOT):
+    """One message per step of ios.yml that the signing secrets alone would switch on, and per way to TestFlight in it."""
+    rel = ".github/workflows/ios.yml"
+    path = os.path.join(root, *rel.split("/"))
+    if not os.path.exists(path):
+        return []
+    problems = []
+    steps, outside = workflow_steps(read_text(path))
+    for number, name, condition, text in steps:
+        if SIGNING_USE.search(text):
+            # `a || vars.SIGNED_SIDELOAD == 'true'` would run without the variable: the gate must hold for every run.
+            if not SIGNED_GATE.search(condition) or "||" in condition:
+                problems.append(f"[signing] {rel}:{number}: step „{name}“ uses the signing secrets – its if: must require vars.SIGNED_SIDELOAD == 'true' (docs/APP_STORE_PLAN.md, T0)")
+        for m in re.finditer(r'\bTESTFLIGHT:[ \t]*(.*)$', text, re.M):
+            if m.group(1).split(" #")[0].strip().strip("'\"") != "false":
+                problems.append(f"[signing] {rel}:{number}: step „{name}“ sets TESTFLIGHT to {m.group(1).strip()} – the sideload flavor never goes to TestFlight")
+    if SIGNING_USE.search(outside):
+        problems.append(f"[signing] {rel}: a signing secret outside of a step reaches every step – read it only in the gated step")
+    return problems
+
+
 def run_checks(root=ROOT, contract=None, allow=None):
     """All problems as printable lines."""
     contract = CONTRACT if contract is None else contract
@@ -250,6 +327,7 @@ def run_checks(root=ROOT, contract=None, allow=None):
                     problems.append(f"[missing] contract type {c}")
     problems += network_problems(root, allow)
     problems += sideload_problems(root)
+    problems += workflow_problems(root)
     return problems
 
 

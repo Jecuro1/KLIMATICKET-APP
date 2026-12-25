@@ -76,6 +76,7 @@ class SignedBuildTests(unittest.TestCase):
         self.log = os.path.join(root, "calls.log")
         self.summary = os.path.join(root, "summary.md")
         open(self.log, "w").close()
+        open(self.summary, "w").close()
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -107,8 +108,8 @@ class SignedBuildTests(unittest.TestCase):
         with open(os.path.join(self.stub_dir, name), "rb") as f:
             return plistlib.load(f)
 
-    def test_release_builds_testflight_and_adhoc(self):
-        proc, calls, summary = self.run_build(ADHOC="true")
+    def test_testflight_and_adhoc_share_one_archive(self):
+        proc, calls, summary = self.run_build(ADHOC="true", TESTFLIGHT="true")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(self.ota_files(), ["AppIcon-512.png", "AppIcon-57.png", "KlimaBilanz-1.2.3-adhoc.ipa"])
         lines = calls.splitlines()
@@ -131,18 +132,33 @@ class SignedBuildTests(unittest.TestCase):
         # The key file is removed when the script ends.
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "AuthKey_KEYID.p8")))
 
-    def test_non_release_runs_skip_adhoc(self):
+    def test_without_a_request_nothing_is_built(self):
+        # Neither ADHOC nor TESTFLIGHT: no key file, no archive, no call to Apple – whatever the secrets are.
         proc, calls, _ = self.run_build()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(calls, "")
+        self.assertEqual(self.ota_files(), [])
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "AuthKey_KEYID.p8")))
+
+    def test_testflight_alone_skips_adhoc(self):
+        proc, calls, _ = self.run_build(TESTFLIGHT="true")
         self.assertEqual(proc.returncode, 0)
         self.assertEqual(sum(line.startswith("-exportArchive ") for line in calls.splitlines()), 1)
+        self.assertIn("ExportOptions-TestFlight", calls)
         self.assertEqual(self.ota_files(), [])
 
-    def test_testflight_can_be_switched_off(self):
-        proc, calls, summary = self.run_build(ADHOC="true", TESTFLIGHT="false")
-        self.assertEqual(proc.returncode, 0)
-        self.assertNotIn("ExportOptions-TestFlight", calls)
-        self.assertIn("übersprungen", summary)
-        self.assertEqual(len(self.ota_files()), 3)
+    def test_testflight_is_opt_in(self):
+        # Only the exact word uploads: unset, empty (an unset repository variable) and anything else do not.
+        for env in ({}, {"TESTFLIGHT": ""}, {"TESTFLIGHT": "false"}, {"TESTFLIGHT": "auto"}, {"TESTFLIGHT": "1"}):
+            with self.subTest(env=env):
+                open(self.log, "w").close()
+                open(self.summary, "w").close()
+                proc, calls, summary = self.run_build(ADHOC="true", **env)
+                self.assertEqual(proc.returncode, 0)
+                self.assertNotIn("ExportOptions-TestFlight", calls)
+                self.assertNotIn("app-store-connect", calls)
+                self.assertIn("| TestFlight | übersprungen", summary)
+                self.assertEqual(len(self.ota_files()), 3)
 
     def test_failures_never_fail_the_job(self):
         for env, expected in (({"STUB_KEY_FAIL": "1"}, "API-Schlüssel"),
@@ -152,13 +168,13 @@ class SignedBuildTests(unittest.TestCase):
             with self.subTest(expected):
                 open(self.log, "w").close()
                 open(self.summary, "w").close()
-                proc, _, summary = self.run_build(ADHOC="true", **env)
+                proc, _, summary = self.run_build(ADHOC="true", TESTFLIGHT="true", **env)
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 self.assertIn(f"::error title={expected}::", proc.stdout)
                 self.assertIn(f"| {expected} | ❌", summary)
         # A failed TestFlight upload still produces the ad-hoc build (the last run above failed the ad-hoc export).
         open(self.log, "w").close()
-        self.run_build(ADHOC="true", STUB_TF_FAIL="1")
+        self.run_build(ADHOC="true", TESTFLIGHT="true", STUB_TF_FAIL="1")
         self.assertEqual(len(self.ota_files()), 3)
         self.run_build(ADHOC="true", STUB_ADHOC_FAIL="1")
         self.assertEqual(self.ota_files(), [], "a failed export leaves no stale ad-hoc files behind")

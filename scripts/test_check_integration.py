@@ -242,6 +242,94 @@ enum Notes {
     def test_the_repository_is_sideload_compatible(self):
         self.assertEqual(check.sideload_problems(ROOT), [])
 
+    # --- the signing secrets switch nothing on in ios.yml ---------------------------------------------------
+
+    IOS_YML = """name: iOS
+on: [push]
+env:
+  SCHEME: KlimaBilanz
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      # secrets.ASC_KEY_ID in a comment does not count
+      - name: Build
+        run: |
+          xcodebuild build
+          # - name: not a step
+      - name: Signed build
+        if: steps.version.outputs.release == 'true' && vars.SIGNED_SIDELOAD == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          TESTFLIGHT: 'false'
+        run: bash scripts/signed_build.sh
+      - name: Upload
+        run: echo done
+"""
+    GATE = "        if: steps.version.outputs.release == 'true' && vars.SIGNED_SIDELOAD == 'true'\n"
+
+    def workflow(self, old="", new=""):
+        self.assertIn(old, self.IOS_YML)
+        self.write(".github/workflows/ios.yml", self.IOS_YML.replace(old, new) if old else self.IOS_YML)
+        return check.workflow_problems(self.repo)
+
+    def test_a_gated_signed_step_passes(self):
+        self.assertEqual(self.workflow(), [])
+
+    def test_a_tree_without_the_workflow_is_not_checked(self):
+        self.assertEqual(check.workflow_problems(self.repo), [])
+
+    def test_a_signed_step_without_the_gate_fails(self):
+        for condition in ("", "        if: github.event_name == 'workflow_dispatch'\n", "        if: vars.SIGNED_SIDELOAD != 'false'\n",
+                          "        if: env.SIGNED_SIDELOAD == 'true'\n", "        # if: vars.SIGNED_SIDELOAD == 'true'\n"):
+            with self.subTest(condition=condition):
+                found = self.workflow(self.GATE, condition)
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("[signing] .github/workflows/ios.yml:15: step „Signed build“", found[0])
+
+    def test_an_alternative_to_the_gate_fails(self):
+        found = self.workflow("&& vars.SIGNED_SIDELOAD", "|| vars.SIGNED_SIDELOAD")
+        self.assertEqual(len(found), 1, found)
+
+    def test_a_folded_condition_is_read_whole(self):
+        folded = "        if: >-\n          steps.version.outputs.release == 'true' &&\n          vars.SIGNED_SIDELOAD == 'true'\n"
+        self.assertEqual(self.workflow(self.GATE, folded), [])
+        self.assertEqual(len(self.workflow(self.GATE, folded.replace("&&", "||"))), 1)
+
+    def test_every_way_to_read_a_signing_secret_counts(self):
+        for use in ("${{ secrets.APPSTORE_API_KEY_P8 }}", "${{ secrets.APPLE_TEAM_ID }}", "${{ secrets.ASC_ISSUER_ID }}",
+                    "${{ secrets['ASC_KEY_ID'] }}", "${{ toJSON(secrets) }}"):
+            with self.subTest(use=use):
+                found = self.workflow("        run: echo done", f"        run: echo done\n        env:\n          X: {use}")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("step „Upload“", found[0])
+        self.assertEqual(self.workflow("        run: echo done", "        run: echo ${{ secrets.CLOUDFLARE_API_TOKEN }}"), [])
+
+    def test_a_signing_secret_for_the_whole_job_fails(self):
+        for old, new in (("  SCHEME: KlimaBilanz\n", "  SCHEME: KlimaBilanz\n  TEAM: ${{ secrets.APPLE_TEAM_ID }}\n"),
+                         ("    runs-on: macos-26\n", "    runs-on: macos-26\n    env:\n      K: ${{ secrets.APPSTORE_API_KEY_P8 }}\n")):
+            with self.subTest(new=new):
+                found = self.workflow(old, new)
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("outside of a step", found[0])
+
+    def test_the_sideload_flavor_never_goes_to_testflight(self):
+        for value in ("${{ vars.TESTFLIGHT }}", "'true'", "auto"):
+            with self.subTest(value=value):
+                found = self.workflow("TESTFLIGHT: 'false'", f"TESTFLIGHT: {value}")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("never goes to TestFlight", found[0])
+        self.assertEqual(self.workflow("TESTFLIGHT: 'false'", "TESTFLIGHT: false  # off"), [])
+
+    def test_the_shipped_workflow_has_a_gated_signed_step(self):
+        # The gate must be checked against something: the step still exists, and it is the only one that reads the secrets.
+        steps, _ = check.workflow_steps(check.read_text(os.path.join(ROOT, ".github", "workflows", "ios.yml")))
+        signed = [(name, condition) for _, name, condition, text in steps if check.SIGNING_USE.search(text)]
+        self.assertEqual(len(signed), 1, signed)
+        self.assertIn("vars.SIGNED_SIDELOAD == 'true'", signed[0][1])
+        self.assertEqual(check.workflow_problems(ROOT), [])
+
     # --- the real repository -------------------------------------------------------------------------------
 
     def test_the_repository_passes(self):

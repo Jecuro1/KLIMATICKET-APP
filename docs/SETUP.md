@@ -404,8 +404,8 @@ bleiben dabei angemeldet. Der Backend-Workflow fasst beide Secrets nie an.
 
 ## 4. Optional: Signierter Build, Direkt installieren & TestFlight
 
-Mit Apple Developer Program kann CI signierte Builds erzeugen: **Direkt installieren** (Ad hoc – die App installiert
-jedes Update selbst, ein Tipp, ohne Computer und ohne Store) und/oder **TestFlight**. Die Signierung läuft
+Mit Apple Developer Program kann CI signierte Builds für **Direkt installieren** erzeugen (Ad hoc – die App installiert
+jedes Update selbst, ein Tipp, ohne Computer und ohne Store); **TestFlight** ist ein eigener Weg (Punkt 4). Die Signierung läuft
 „cloud-managed“ über einen App-Store-Connect-API-Schlüssel – keine Zertifikate/Profile im Repo. Alles geht am iPhone;
 die Schritt-für-Schritt-Anleitung steht in **[DIREKT_INSTALLIEREN.md](DIREKT_INSTALLIEREN.md)**. Kurz:
 
@@ -413,11 +413,13 @@ die Schritt-für-Schritt-Anleitung steht in **[DIREKT_INSTALLIEREN.md](DIREKT_IN
    (registriert iPhones, erstellt Profile, signiert mit Apples cloudverwaltetem Zertifikat).
 2. GitHub-Secrets: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID` und `ASC_KEY_P8` = der **Text** der Datei
    `AuthKey_XXXX.p8` (am iPhone kopierbar; alternativ wie bisher `ASC_KEY_BASE64` = `base64 -i AuthKey_XXXX.p8`).
+   Dazu die Repository-Variable `SIGNED_SIDELOAD` = `true` – ohne sie ändern die Secrets am Lauf *iOS* nichts.
 3. Für Direkt installieren: iPhone-UDID über `https://<Worker-Adresse>/v1/udid` anzeigen und mit *Actions › Gerät
    registrieren* eintragen. Jedes Release enthält dann eine Ad-hoc-`.ipa` + `manifest.plist`, und die App zeigt
    „Jetzt installieren“.
-4. TestFlight: In App Store Connect die App mit Bundle-ID `com.knitelarlberg.klimabilanz` anlegen – CI lädt dann bei
-   jedem Tag `v*` (oder manuellem Lauf) den signierten Build hoch. Ohne TestFlight: Variable `TESTFLIGHT` = `false`.
+4. TestFlight und App Store: Der Lauf *iOS* lädt nie etwas zu Apple hoch – er baut die Sideload-Variante. Der Weg dorthin
+   ist eine eigene Variante mit eigenem Workflow (im Aufbau, Plan: [APP_STORE_PLAN.md](APP_STORE_PLAN.md)). In App Store
+   Connect braucht es dafür die App mit Bundle-ID `com.knitelarlberg.klimabilanz`.
    (App-IDs `com.knitelarlberg.klimabilanz`, `…klimabilanz.widgets`, App Group `group.com.knitelarlberg.klimabilanz`
    und „Sign in with Apple“ legt die automatische Signierung normalerweise selbst an; meldet der Lauf eine fehlende
    ID, sie unter developer.apple.com › *Certificates, Identifiers & Profiles* registrieren.)
