@@ -12,6 +12,8 @@ aufhören und an einem anderen Tag weitermachen.
 - *(In Klammern)* steht der englische Name. Die deutschen Namen in App Store Connect konnte ich nicht alle nachsehen: Passt einer nicht
   genau, nimm den ähnlichsten.
 - „Dein Helfer“ ist, wer dir beim Programmieren hilft, zum Beispiel Claude.
+- Öffne die Links in **Safari**. Geht stattdessen die GitHub-App auf und du findest einen Knopf nicht: Kopier die Adresse und füg sie in Safari
+  oben ein.
 - Zeigt dein iPhone auf einer Seite zu wenig an: Tippe in der Adressleiste auf das kleine Symbol links, dann auf **Desktop-Website
   anfordern**. An einem Computer geht das Ausfüllen leichter, nötig ist er nicht.
 
@@ -26,9 +28,9 @@ Stand: 25. Dezember 2026
 | 2 | [Webseite online stellen](#2-webseite-online-stellen) | 5 Minuten | nach Schritt 1 |
 | 3 | [Testversion auf dein iPhone holen](#3-testversion-auf-dein-iphone-holen) | 2 Minuten, dann warten | geht jederzeit |
 | 4 | [Offene Fragen klären](#4-offene-fragen-klären) | kann Wochen dauern | offen, **vor dem Einreichen nötig** |
-| 5 | [App-Store-Version bauen](#5-app-store-version-bauen) | 2 Minuten, dann warten | nach Schritt 2 |
+| 5 | [App-Store-Version bauen](#5-app-store-version-bauen) | 2 Minuten, dann warten | **noch nicht möglich:** Dein Helfer nimmt gerade die Live-Funktionen heraus. Er sagt dir, wann es geht |
 | 6 | [Seite im App Store ausfüllen](#6-seite-im-app-store-ausfüllen) | 45 Minuten | nach Schritt 2 |
-| 7 | [Bilder hochladen](#7-bilder-hochladen) | 15 Minuten | nach Schritt 5 |
+| 7 | [Bilder hochladen](#7-bilder-hochladen) | 15 Minuten | nach Schritt 5 und 6 |
 | 8 | [Einreichen](#8-einreichen) | 2 Minuten | nur du |
 | 9 | [Warten und veröffentlichen](#9-warten-und-veröffentlichen) | 1 Minute | nur du |
 
