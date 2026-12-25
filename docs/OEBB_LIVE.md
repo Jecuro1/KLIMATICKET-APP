@@ -78,7 +78,7 @@ The app does **not** sell tickets. Buying hands off to the ÖBB shop (§2).
 
 | # | Decision |
 |---|---|
-| D1 | **Planner back end:** ÖBB HAFAS `POST https://fahrplan.oebb.at/gate`, `ver 1.88`, `ext OEBB.14`, the current Scotty web-app profile [LIVE]. The legacy `bin/mgate.exe` 1.41 is the automatic fallback profile. Both are configurable remotely (§A3.8). |
+| D1 | **Planner back end:** ÖBB HAFAS `POST https://fahrplan.oebb.at/gate`, `ver 1.88`, `ext OEBB.14`, the current Scotty web-app profile [LIVE]. It is the only profile (§A3.1) and configurable remotely (§A3.8). |
 | D2 | **Price back ends:** the ÖBB shop JSON API (anonymous) and the VAO HAFAS at `anachb.vor.at/hamm/gate`. VAO is used only for trips inside one Verkehrsverbund, 2nd class. Offline table and models are the fallback. |
 | D3 | **Valuation basis = the regular single fare on the day of travel.** This is consistent with the existing table (ST VP 000) and README. Consequences: (a) advance-purchase shop prices for ÖBB-tariff tickets are replaced by the table price when the table has the relation (§B4.4); (b) **inside one Verbund the Verbund tariff is the regular price** (Handbuch B.3.1.1.2), which changes valuation for many commuter trips [LIVE: 6/6 shop = VAO ≠ table]. |
 | D4 | **Navigation:** the iOS 26 search-role tab becomes „Fahrplan“. The quick-add „+“ moves to toolbars. This is UX option A, adopted. |
@@ -140,7 +140,7 @@ The app does **not** sell tickets. Buying hands off to the ÖBB shop (§2).
  │ Live/Presentation RealtimeLabel · TransferInfo · JourneyBar · Notices · LiveJourneySnapshot
  └──────────────────────────────────────────────────────────────────────────────────────────
         │ HTTPS (device → service, never via a KlimaBilanz server)
-        ├── fahrplan.oebb.at/gate (HAFAS 1.88)   [fallback bin/mgate.exe 1.41]
+        ├── fahrplan.oebb.at/gate (HAFAS 1.88)
         ├── shop.oebbtickets.at/api/…           (anonymous token → offers)
         └── anachb.vor.at/hamm/gate (VAO 1.59)   (Verbund tariff)
 ```
@@ -319,12 +319,16 @@ No cookies and no token. The AID is a public web-app identifier [SRC `https://fa
   - Optionals are omitted, never `null`. Synthesized `Encodable` with optionals already omits nil.
   - Never send `cfg.rtMode`.
 
-**Legacy fallback profile** (`LiveConfig.default.hafasFallback`): `POST https://fahrplan.oebb.at/bin/mgate.exe`, `{"lang":"de","ver":"1.41","client":{"id":"OEBB","v":"6120300","type":"IPH","name":"oebbIPH"},"auth":{"type":"AID","aid":"OWDL4fE4ixNiPBBm"}}`.
-- It returns the same response shape and is gzip-compressed [LIVE `FX/hafas/legacy_mgate141_tripsearch_st_anton_innsbruck`].
-- **Switch rule [DECISION]:** when the primary profile answers top-level `AUTH`, `HAMM` or `PARSE`, `HafasClient` retries **that call once** with the fallback profile.
-  - If the fallback succeeds, the client uses the fallback for 6 h and reports `status[.oebbHafas].lastError`.
-  - If both fail, it throws `.blocked(.oebbHafas)` (AUTH) or `.decoding(errTxt)` (PARSE/HAMM).
-- `Reconstruction` must use `outReconL` on 1.88. `ctxRecon` gives PARSE [LIVE `error_parse_reconstruction_ctxRecon_v188`]. Use `outReconL` on both profiles; [ASSUMED] that 1.41 accepts it too, live-test it. If 1.41 rejects it, send `ctxRecon` on the legacy profile only.
+**One profile, no second identity (since 25.12.2026).** Until then there was a „legacy fallback profile“, `hafasFallback`: the old
+address `/bin/mgate.exe` with the client name and key of ÖBB's own iPhone app. When `/gate` answered `AUTH`, `HAMM` or `PARSE`, the app
+asked there for six hours instead. That was a safety net for the day ÖBB changes its web interface, but it posed as another app, so it is
+gone from every build, from `data/live_config.json` and from the tests; a config that still has the key is read without it.
+- **What changes:** nothing as long as `/gate` answers. When it refuses the profile, that call fails at once with `.blocked(.oebbHafas)`
+  (AUTH, the circuit stays open for 6 h) or `.decoding(errTxt)` (PARSE/HAMM), the screens show their offline state, and live data comes back
+  with a new `data/live_config.json` (higher `version`), not by itself.
+- `version` 2 of the config is the first one without the key. Installed apps up to 1.5.0 read the same file and take it over the next time they look
+  (at most every 12 h, only with live data on): they lose the second identity too.
+- `Reconstruction` must use `outReconL` on 1.88. `ctxRecon` gives PARSE [LIVE `error_parse_reconstruction_ctxRecon_v188`].
 
 ### A3.2 Response envelope and error mapping [LIVE]
 
@@ -340,8 +344,8 @@ No cookies and no token. The AID is a public web-app identifier [SRC `https://fa
 
 | Condition | LiveError |
 |---|---|
-| top `AUTH` | fallback, then `.blocked(.oebbHafas)` |
-| top `PARSE` / `HAMM` | fallback, then `.decoding(errTxt ?? hammError)` |
+| top `AUTH` | `.blocked(.oebbHafas)`, no second try |
+| top `PARSE` / `HAMM` | `.decoding(errTxt ?? hammError)`, no second try |
 | top other ≠ OK | `.hafas(code: err, message: errTxt)` |
 | svc `H890` | `.noConnection` |
 | svc `LOCATION` | `.hafas(code:"LOCATION", message: errTxtOut)`. The caller invalidates the StationLinker entry. |
@@ -610,7 +614,7 @@ Encoding rules:
 public actor HafasClient: TimetableService {
     public init(config: LiveConfig, transport: any HTTPTransport, throttle: RequestThrottle, health: LiveHealth,
                 appVersion: String, clock: @escaping @Sendable () -> Date = { Date() })
-    public func update(config: LiveConfig)                      // new endpoints/aid from remote config; resets fallback state
+    public func update(config: LiveConfig)                      // new endpoints/aid from remote config; empties the caches
     public func serverInfo() async throws -> HafasServerInfo    // {hciVersion, serverVersion, serverDate, timetableFrom, timetableTo}
     // TimetableService – see contract
 }
@@ -1438,10 +1442,10 @@ See §D2 (WP-C list).
 
 Secrets: tokens, session ids, egress IPs and `__cf_bm` cookies are redacted (verified by scan). The `aid` values in the HAFAS and VAO bodies are public web-app identifiers.
 
-**Index (118 files):**
-- **`FX/hafas/`** (34 scenarios × request+response, 1,561 KB):
+**Index (116 files):**
+- **`FX/hafas/`** (33 scenarios × request+response):
   - LocMatch, LocGeoPos, ServerInfo: `locmatch_innsbruck`, `locmatch_st_anton`, `locmatch_wien_westbahnhof`, `locmatch_batch_mixed`, `locmatch_batch_2_nonfuzzy_nomatch`, `locgeopos_nearby_innsbruck_hbf`, `serverinfo`
-  - TripSearch: `tripsearch_st_anton_innsbruck`, `tripsearch_innsbruck_lech_bus`, `tripsearch_innsbruck_wien_hbf`, `tripsearch_wien_westbf_salzburg`, `tripsearch_graz_klagenfurt_koralm`, `tripsearch_overnight_dst_change_wien_innsbruck`, `tripsearch_paging_later_graz_klagenfurt`, `tripsearch_paging_earlier_graz_klagenfurt`, `tripsearch_getTariff_true_innsbruck_wien`, `tripsearch_vienna_urban_address_to_poi`, `tripsearch_tyrol_bus_landeck_ischgl`, `tripsearch_arrive_by_innsbruck_wien`, `tripsearch_via_linz_maxchg0_rail`, `tripsearch_bike_filter_BC`, `tripsearch_accessibility_meta_filter`, `legacy_mgate141_tripsearch_st_anton_innsbruck`
+  - TripSearch: `tripsearch_st_anton_innsbruck`, `tripsearch_innsbruck_lech_bus`, `tripsearch_innsbruck_wien_hbf`, `tripsearch_wien_westbf_salzburg`, `tripsearch_graz_klagenfurt_koralm`, `tripsearch_overnight_dst_change_wien_innsbruck`, `tripsearch_paging_later_graz_klagenfurt`, `tripsearch_paging_earlier_graz_klagenfurt`, `tripsearch_getTariff_true_innsbruck_wien`, `tripsearch_vienna_urban_address_to_poi`, `tripsearch_tyrol_bus_landeck_ischgl`, `tripsearch_arrive_by_innsbruck_wien`, `tripsearch_via_linz_maxchg0_rail`, `tripsearch_bike_filter_BC`, `tripsearch_accessibility_meta_filter`
   - Refresh, details, boards, disruptions: `reconstruction_innsbruck_lech_outReconL`, `journeydetails_rjx133_koralm_polyline`, `stationboard_dep_innsbruck_hbf`, `stationboard_arr_wien_hbf`, `stationboard_dep_wien_hbf_rail_90min`, `himsearch_disruptions_rail`
   - Errors: `batch_edge_cases_errors`, `error_parse_invalid_enum_rtmode`, `error_parse_unknown_field`, `error_parse_reconstruction_ctxRecon_v188`, `error_auth_invalid_aid`
 - **`FX/shop/`** (29 files, 253 KB):
@@ -1506,12 +1510,11 @@ Tests go under `Packages/KlimaCore/Tests/KlimaCoreTests/Live/<Area>/`. XCTest (a
    - Paging omits `outDate`, `outTime` and `outFrwd`.
    - Arrive-by gives `outFrwd:false`.
    - `viaLocL` shape; `BC` and `META` filters; PROD value is a String.
-   - `client.v` is omitted for `/gate`, a String for mgate and an Int for VAO.
+   - `client.v` is omitted for `/gate`, an Int for VAO; a String in a config stays a String.
    - No `null` anywhere: a regex over the JSON finds no `:null`.
 4. **HafasDecodeTripSearchTests**: every TripSearch and Reconstruction fixture decodes.
    - `journeyCount`, and for the first 3 journeys: planned and realtime ISO times, `durationSec`, `changes`, leg kinds, ride categories, `cls`, modes, operators, first platform (planned and realtime), delay, refresh-token prefix, stopover counts and polyline counts all equal golden.
    - Invariants: ride legs are chronological; the polyline's first point is within 0.02° of the origin.
-   - The legacy mgate fixture decodes to the same shape.
 5. **HafasBoardTests**
    - Count, the first 5 entries and the `platformChanges` list equal golden.
    - `maxDelaySec` of `stationboard_arr_wien_hbf` equals golden.
@@ -1525,8 +1528,7 @@ Tests go under `Packages/KlimaCore/Tests/KlimaCoreTests/Live/<Area>/`. XCTest (a
 8. **HafasRemarksTests**: HimSearch has 15 messages; the first 3 equal golden (`id`, `head`, `prio`, validity ISO). No `<` remains in `text`, and entities are decoded.
 9. **HafasErrorTests** (with `FixtureTransport`)
    - The batch maps to `[.hafas(LOCATION), .noConnection, .hafas(PARAMETER), .hafas(H9381)]`.
-   - AUTH on primary, then fallback serving the legacy fixture → success, and the next call goes to the fallback URL.
-   - AUTH on both → `.blocked(.oebbHafas)`.
+   - AUTH → `.blocked(.oebbHafas)` after one request, nothing for 6 h.
    - PARSE → `.decoding`.
    - 503 twice → one retry, then `.http`.
    - An HTML body → `.http`.
@@ -1657,7 +1659,7 @@ Tests go under `Packages/KlimaCore/Tests/KlimaCoreTests/Live/<Area>/`. XCTest (a
 
 1. **The shop is reachable from iOS `URLSession`** (Cloudflare fingerprint, R1). Open Settings › Live-Daten › „Verbindung testen“ and price Wien→Salzburg in the editor.
    - If it is blocked, verify graceful degradation: Verbund trips still live via VAO, other trips „Tarif-Tabelle“.
-2. Payload and latency of `/gate` on LTE (target: first results < 3 s). If it is too slow, switch the default to the mgate profile via remote config.
+2. Payload and latency of `/gate` on LTE (target: first results < 3 s). There is no smaller answer to switch to: `/gate` sends them unpacked.
 3. Search-role tab with `.searchable`: prompt switching, and results stay visible after picking a suggestion (R4).
 4. Live verfolgen: notifications at departure, transfer and arrival; „Fahrt erfassen“ from the notification and from the Live Activity (once the module exists).
 5. VoiceOver pass over results, detail and board; Dynamic Type AX3.
@@ -2211,7 +2213,7 @@ public struct HafasEnvelope<Request: Encodable>: Encodable { public init(profile
 **Owns (new)**
 - `App/Sources/Services/Live/{LiveDataService,LiveConfigStore,Connectivity,RideActivityBridge}.swift`
 - `App/Sources/Features/Settings/{SetLiveDataSection,LiveConsentCard}.swift`
-- `data/live_config.json` (template = `LiveConfig.default` encoded, `version: 1`)
+- `data/live_config.json` (= `LiveConfig.default` encoded, `version: 2`; a test compares them)
 
 **May edit** (small, marked):
 - `App/Sources/Core/AppState.swift`: `AppTab`, the new properties, `TripDraft` fields, `Toast.action`, AppSettings keys.
@@ -2344,12 +2346,12 @@ struct DemoPriceProvider: LivePriceProvider        // e.g. Innsbruck Hbf→Lech 
 |---|---|---|---|
 | **R1** | Cloudflare filters the shop by client fingerprint. curl got 403, Python urllib got 200 [LIVE]. iOS `URLSession` is **untested** [ASSUMED likely OK]. | Shop live prices may be unavailable on iOS | Device test first (D4). Verbund trips stay live via VAO; others use the table, which equals the shop's day-of-travel price in all cross-Verbund cases tested (2/2 in 2nd class, 5/5 in 1st) [LIVE]. Never evade. |
 | **R2** | Legal: unofficial interfaces; ToS §3; robots disallow `/api` and `/bin/`. Public IPA or AltStore source = distribution. | Blocking, takedown request | Consent, low volume, on-device only, kill switch, no branding, no purchase. **Ask ÖBB and VAO for permission before public distribution.** |
-| **R3** | API drift: strict `/gate` parser, AID rotation, shop `v4`/`v6` paths | Features break silently | Remote config + fallback profile + tolerant raw decoding + health in Settings + live smoke tests |
+| **R3** | API drift: strict `/gate` parser, AID rotation, shop `v4`/`v6` paths | Features break silently | Remote config + tolerant raw decoding + health in Settings + live smoke tests |
 | **R4** | iOS 26 search-role tab with `.searchable` behaviour is [ASSUMED] | Navigation glitches | `PlannerModel.navigationStyle = .plainTab` fallback |
 | **R5** | Valuation change: inside-Verbund trips use the Verbund tariff (−6 % … +28 % vs table) | New trips are valued differently from old ones | Legacy trips unchanged (D7); explanation popover; release note; follow-up F6 |
 | **R6** | Unmerged Phase-2 branches touch `RootView`, `TripEditorModel`, `DashboardView`, `SettingsView`, `SyncService` | Merge conflicts | Step 0 after merging them; marked, minimal edits |
 | **R7** | New columns missing on the user's Worker/D1 (backend not redeployed) | Sync failure (`422 unknown_field`) | Feature flag in `/v1/config` before encoding new keys (§E4) |
-| **R8** | `/gate` sends 95–410 KB uncompressed per search | Slow on cellular | No polylines in lists; remote switch to gzip mgate |
+| **R8** | `/gate` sends 95–410 KB uncompressed per search | Slow on cellular | No polylines in lists |
 | **R9** | Cancellations, partial cancellations and occupancy were never observed | Untested UI | Synthetic tests; validate on a strike or heavy-traffic day |
 | **R10** | No APNs for Live Activities in sideloaded builds | Stale Live Activity | Honest „Stand …“ state; `BGAppRefresh`; F7 |
 | **R11** | Verbund hints from station ids are imperfect at borders; `wl:` → `at:49` mapping is [ASSUMED] | Wrong source order | VAO `NA` falls back to the shop; live test D3 |
@@ -2367,7 +2369,6 @@ struct DemoPriceProvider: LivePriceProvider        // e.g. Innsbruck Hbf→Lech 
 | Service | Method / URL | Auth | Required headers | Key request fields | Key response fields | Errors | Limits (ours) | Evidence |
 |---|---|---|---|---|---|---|---|---|
 | ÖBB HAFAS | POST `https://fahrplan.oebb.at/gate` | AID in body (`5vHavmuWPWIfetEe`) | Content-Type, Accept, Accept-Encoding, User-Agent | envelope §A3.1; svcReqL §A3.3 | `svcResL[i].res{common, outConL / jnyL / journey / match / locL / msgL}` | HTTP 200 + `err` (AUTH, PARSE, HAMM; svc LOCATION, H890, H9381, PARAMETER) | 40/min, ≥ 0.3 s | [LIVE] `FX/hafas/*` |
-| ÖBB HAFAS legacy | POST `https://fahrplan.oebb.at/bin/mgate.exe` | AID `OWDL4fE4ixNiPBBm` | same | ver 1.41, client IPH, v String | identical shape, gzip | same | fallback only | [LIVE] `legacy_mgate141_*` |
 | Shop token | GET `https://shop.oebbtickets.at/api/domain/v1/anonymousToken` | – | User-Agent, Accept, Channel: inet | – | `access_token` (JWT, 300 s), `refresh_token` (2,340 s) | Cloudflare 403 HTML, 429 | 12/min, ≥ 1 s | [LIVE] `shop_*_01_*` |
 | Shop session | POST `…/api/domain/v1/initUserData` | AccessToken | + Content-Type | `{}` | `sessionId`, `sessionTimeout: 2400`, … | 401/13008 | same | [LIVE] `shop_*_02_*` |
 | Shop stations | GET `…/api/hafas/v1/stations?name=&count=` | AccessToken | as above | name, count | `[{number, name, meta, latitude, longitude}]` | as above | same | [LIVE] `shop_*_03_*` |

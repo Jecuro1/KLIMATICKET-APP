@@ -75,12 +75,13 @@ final class HafasEncoderTests: XCTestCase {
         try assertNoNull(env)
     }
 
-    func testEnvelopeLegacyMgateHasStringVersion() throws {
-        let profile = try XCTUnwrap(LiveConfig.default.hafasFallback)
-        var ours = try XCTUnwrap(try Self.encode(HafasEnvelope(profile: profile, svcReqL: [HafasRequests.serverInfo()])) as? [String: Any])
-        ours["svcReqL"] = nil
-        Self.assertSameShape(ours, try Self.fixtureEnvelope("legacy_mgate141_tripsearch_st_anton_innsbruck"))
-        XCTAssertTrue((ours["client"] as? [String: Any])?["v"] is String)
+    /// A client version spelled as a string in a config stays a string (the ÖBB gate wants none, the VAO an Int).
+    func testEnvelopeKeepsAStringVersion() throws {
+        var profile = LiveConfig.default.hafas
+        profile.ext = nil
+        profile.client.v = .string("1.2")
+        let ours = try XCTUnwrap(try Self.encode(HafasEnvelope(profile: profile, svcReqL: [HafasRequests.serverInfo()])) as? [String: Any])
+        XCTAssertEqual((ours["client"] as? [String: Any])?["v"] as? String, "1.2")
         XCTAssertNil(ours["ext"])
     }
 
@@ -140,11 +141,6 @@ final class HafasEncoderTests: XCTestCase {
         XCTAssertNil(req["viaLocL"], "no viaLocL key without via")
         XCTAssertTrue(((req["jnyFltrL"] as? [[String: Any]])?.first?["value"]) is String, "PROD value is a String")
         try assertNoNull(svc)
-        // Legacy profile: same request shape.
-        let legacy = JourneyQuery(origin: Location.station(extId: "8100064", name: "St. Anton"), destination: Self.ibk,
-                                  date: Self.vienna(2026, 10, 9, 11, 27, 26), results: 2, includePolyline: true)
-        Self.assertSameShape(try Self.encode(HafasRequests.tripSearch(legacy)), try Self.fixtureRequest("legacy_mgate141_tripsearch_st_anton_innsbruck"),
-                        ignoreValues: ["getTariff"])
     }
 
     func testPagingOmitsDateTimeAndDirection() throws {

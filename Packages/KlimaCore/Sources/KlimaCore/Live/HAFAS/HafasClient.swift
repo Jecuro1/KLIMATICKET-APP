@@ -3,12 +3,11 @@ import Foundation
 /// ÖBB Scotty journey planner (HAFAS HCI `fahrplan.oebb.at/gate`, SPEC §A3). Production `TimetableService`.
 ///
 /// Every call: kill switch / provider toggle (`.disabled`, no I/O) → `health.check` → `throttle.acquire` → transport →
-/// `health.record…`. At most one automatic retry (timeout, HTTP 502/503/504, network) after 1.5 s. When the primary
-/// profile answers top-level AUTH/HAMM/PARSE the same call is retried once with `config.hafasFallback`; if that works the
-/// fallback is used for 6 h. Blocks are never evaded: no user-agent rotation, honest User-Agent, no further retries.
+/// `health.record…`. At most one automatic retry (timeout, HTTP 502/503/504, network) after 1.5 s. A top-level AUTH, HAMM or
+/// PARSE is final: the app has one profile here and no second identity to try (SPEC §A3.1); a new one comes with the remote
+/// config. Blocks are never evaded: no user-agent rotation, honest User-Agent, no further retries.
 public actor HafasClient: TimetableService, RadarService, TrainSearchService {
     static let perMinute = 40
-    static let fallbackHold: TimeInterval = 6 * 3600
     static let retryDelay: TimeInterval = 1.5
 
     private var config: LiveConfig
@@ -18,7 +17,6 @@ public actor HafasClient: TimetableService, RadarService, TrainSearchService {
     private let appVersion: String
     private let clock: @Sendable () -> Date
     private let sleeper: @Sendable (TimeInterval) async throws -> Void
-    private var fallbackUntil: Date?
 
     private var locationCache = TTLCache<String, [Location]>(ttl: 24 * 3600, capacity: 200)
     private var journeyCache = TTLCache<JourneyQuery, JourneyPage>(ttl: 30, capacity: 20)
@@ -37,20 +35,13 @@ public actor HafasClient: TimetableService, RadarService, TrainSearchService {
         self.sleeper = sleeper
     }
 
-    /// New endpoints / client ids / kill switch from the remote config; resets the fallback state and the caches.
+    /// New endpoints / client ids / kill switch from the remote config; empties the caches.
     public func update(config: LiveConfig) {
         self.config = config
-        fallbackUntil = nil
         locationCache.removeAll()
         journeyCache.removeAll()
         boardCache.removeAll()
         tripCache.removeAll()
-    }
-
-    /// True while the legacy fallback profile is in use (after the primary answered AUTH/HAMM/PARSE).
-    public var isUsingFallback: Bool {
-        guard let until = fallbackUntil else { return false }
-        return until > clock()
     }
 
     /// Settings „Verbindung testen“.
@@ -165,47 +156,21 @@ public actor HafasClient: TimetableService, RadarService, TrainSearchService {
     /// Sends one envelope and returns the body of an envelope-OK response (service errors are left to the codec).
     func send<R: Encodable>(_ svcReqL: [HafasServiceRequest<R>]) async throws -> Data {
         try ensureEnabled()
-        let now = clock()
-        let fallback = config.hafasFallback.flatMap { $0.enabled ? $0 : nil }
-        let onFallback = fallback != nil && (fallbackUntil.map { $0 > now } ?? false)
-        if !onFallback { fallbackUntil = nil }
-        let profile = onFallback ? fallback! : config.hafas
-        guard profile.enabled else { throw LiveError.disabled(.oebbHafas) }
-
         try await health.check(.oebbHafas)
-        let data = try await exchange(svcReqL, profile: profile)
+        let data = try await exchange(svcReqL, profile: config.hafas)
         // One cheap top-level status decode per response (the caller's codec decodes the body once more).
         let status = try? HafasCodec.decodeStatus(data)
-        guard let primaryError = status.flatMap(Self.profileError) else {
-            if let e = Self.envelopeError(data, status: status) {
-                // Other top-level codes (e.g. a server-side FAIL): no breaker effect, surface to the caller.
-                await health.recordNotice(.oebbHafas, e)
-                throw e
-            }
-            await health.recordSuccess(.oebbHafas)
-            return data
+        if let refused = status.flatMap(Self.profileError) {
+            await health.recordFailure(.oebbHafas, refused)
+            throw refused
         }
-
-        // AUTH / HAMM / PARSE on the active profile: one retry with the fallback profile (SPEC §A3.1).
-        if !onFallback, let fallback, fallback.url != profile.url || fallback.aid != profile.aid {
-            let second = try await exchange(svcReqL, profile: fallback)
-            let secondStatus = try? HafasCodec.decodeStatus(second)
-            if secondStatus.flatMap(Self.profileError) == nil, Self.envelopeError(second, status: secondStatus) == nil {
-                fallbackUntil = clock().addingTimeInterval(Self.fallbackHold)
-                await health.recordSuccess(.oebbHafas)
-                await health.recordNotice(.oebbHafas, primaryError)
-                return second
-            }
-            let secondError = secondStatus.flatMap(Self.profileError) ?? Self.envelopeError(second, status: secondStatus) ?? primaryError
-            let final: LiveError
-            if case .blocked = primaryError { final = .blocked(.oebbHafas) }
-            else if case .blocked = secondError { final = .blocked(.oebbHafas) }
-            else { final = primaryError }
-            await health.recordFailure(.oebbHafas, final)
-            throw final
+        if let error = Self.envelopeError(data, status: status) {
+            // Other top-level codes (e.g. a server-side FAIL): no breaker effect, surface to the caller.
+            await health.recordNotice(.oebbHafas, error)
+            throw error
         }
-        await health.recordFailure(.oebbHafas, primaryError)
-        throw primaryError
+        await health.recordSuccess(.oebbHafas)
+        return data
     }
 
     /// AUTH → `.blocked`, PARSE/HAMM → `.decoding`; nil for OK and other codes.

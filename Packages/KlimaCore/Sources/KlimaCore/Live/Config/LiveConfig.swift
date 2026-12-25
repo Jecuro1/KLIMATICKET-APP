@@ -4,7 +4,7 @@ import Foundation
 // Remotely updatable endpoint configuration + kill switch. Bundled defaults are the public web-app client identifiers
 // that ÖBB / VAO ship in their own web apps (also published in hafas-client, KDE KPublicTransport) – not user secrets.
 
-/// HAFAS client version: `/gate` requires an Int (string → err HAMM), legacy mgate.exe uses a String.
+/// HAFAS client version: `/gate` requires an Int (string → err HAMM); a config may still spell it as a String.
 public enum HafasClientVersion: Codable, Sendable, Hashable {
     case int(Int)
     case string(String)
@@ -86,12 +86,12 @@ public struct ShopProfile: Codable, Sendable, Hashable {
     }
 }
 
+/// One profile per service. Version 1 still had a second one for the timetable, `hafasFallback`, with the identity of ÖBB's own
+/// iPhone app; it is gone from every build (docs/OEBB_LIVE.md §A3.1). A config that still names it is read without it: the key is unknown.
 public struct LiveConfig: Codable, Sendable, Hashable {
     /// Monotonic; a downloaded config replaces the cached one only when `version` is higher.
     public var version: Int
     public var hafas: HafasProfile
-    /// Used automatically when `hafas` answers AUTH/PARSE/HAMM at envelope level (SPEC §A3.1).
-    public var hafasFallback: HafasProfile?
     public var shop: ShopProfile
     public var vao: HafasProfile
     /// Sent on every request. "{version}" is replaced by the app version.
@@ -101,11 +101,10 @@ public struct LiveConfig: Codable, Sendable, Hashable {
     /// Optional German notice shown in Settings › Live-Daten (e.g. "Ticketpreise derzeit nur offline").
     public var notice: String?
 
-    public init(version: Int, hafas: HafasProfile, hafasFallback: HafasProfile?, shop: ShopProfile, vao: HafasProfile,
+    public init(version: Int, hafas: HafasProfile, shop: ShopProfile, vao: HafasProfile,
                 userAgent: String, killSwitch: Bool = false, notice: String? = nil) {
         self.version = version
         self.hafas = hafas
-        self.hafasFallback = hafasFallback
         self.shop = shop
         self.vao = vao
         self.userAgent = userAgent
@@ -123,15 +122,11 @@ public struct LiveConfig: Codable, Sendable, Hashable {
     }
 
     public static let `default` = LiveConfig(
-        version: 1,
+        version: 2,
         hafas: HafasProfile(
             url: URL(string: "https://fahrplan.oebb.at/gate")!, lang: "deu", ver: "1.88", ext: "OEBB.14",
             client: .init(id: "OEBB", type: "WEB", name: "webapp", l: "vs_webapp", v: nil),
             aid: "5vHavmuWPWIfetEe", minInterval: 0.3, timeout: 20),
-        hafasFallback: HafasProfile(
-            url: URL(string: "https://fahrplan.oebb.at/bin/mgate.exe")!, lang: "de", ver: "1.41", ext: nil,
-            client: .init(id: "OEBB", type: "IPH", name: "oebbIPH", l: nil, v: .string("6120300")),
-            aid: "OWDL4fE4ixNiPBBm", minInterval: 0.5, timeout: 20),
         shop: ShopProfile(baseURL: URL(string: "https://shop.oebbtickets.at")!),
         vao: HafasProfile(
             url: URL(string: "https://anachb.vor.at/hamm/gate")!, lang: "deu", ver: "1.59", ext: "VAO.22",

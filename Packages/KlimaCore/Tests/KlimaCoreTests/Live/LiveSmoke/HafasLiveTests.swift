@@ -113,19 +113,6 @@ final class HafasLiveTests: XCTestCase {
         XCTAssertFalse(board.entries.isEmpty)
     }
 
-    // 6a: the legacy profile accepts outReconL (SPEC §A3.1 [ASSUMED]).
-    func testLegacyProfileAcceptsOutReconL() async throws {
-        var config = LiveConfig.default
-        config.hafas = try XCTUnwrap(config.hafasFallback)
-        config.hafasFallback = nil
-        let legacy = HafasClient(config: config, transport: URLSessionTransport(), throttle: Self.throttle, health: LiveHealth(), appVersion: "live-test")
-        let q = JourneyQuery(origin: Self.stAnton, destination: Self.ibk, date: Date().addingTimeInterval(3600), results: 1)
-        let page = try await live { try await legacy.journeys(q) }
-        let token = try XCTUnwrap(page.journeys.first?.refreshToken)
-        let j = try await live { try await legacy.refresh(token, includeStopovers: false, includePolyline: false) }
-        XCTAssertFalse(j.legs.isEmpty)
-    }
-
     // 6b: VAO accepts the wl: → at:49 lid derivation (SPEC §A3.7 rule 2 [ASSUMED]).
     func testVaoWienerLinienLid() async throws {
         struct TrfReq: Encodable { var jnyCl = 2; var tvlrProf = [["type": "E"]]; var cType = "PK" }

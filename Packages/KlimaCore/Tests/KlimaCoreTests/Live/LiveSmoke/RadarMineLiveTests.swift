@@ -40,8 +40,7 @@ final class RadarMineLiveTests: XCTestCase {
         }
         print("RADAR_MINE start weekday=\(weekday) (1=Sunday) viennaTime=\(hour):" + String(format: "%02d", parts.minute ?? 0) + " budget=\(Self.budget)")
 
-        var config = LiveConfig.default
-        config.hafasFallback = nil   // a fallback profile would be a second request on a PARSE/AUTH answer
+        let config = LiveConfig.default
         let transport = BudgetedTransport(URLSessionTransport(), limit: Self.budget)
         let client = HafasClient(config: config, transport: transport, throttle: RequestThrottle(), health: LiveHealth(), appVersion: "live-test")
         let now = Date()

@@ -301,10 +301,6 @@ final class LiveDataService {
         let timetable = consented && settings.liveTimetableEnabled
         let priceOn = consented && settings.livePricesEnabled
         c.hafas.enabled = c.hafas.enabled && timetable
-        if var fallback = c.hafasFallback {
-            fallback.enabled = fallback.enabled && timetable
-            c.hafasFallback = fallback
-        }
         c.shop.enabled = c.shop.enabled && priceOn
         c.vao.enabled = c.vao.enabled && priceOn
         return c

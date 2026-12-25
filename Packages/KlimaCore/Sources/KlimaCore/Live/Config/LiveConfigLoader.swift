@@ -17,11 +17,9 @@ public enum LiveConfigLoader {
     public static func sanitized(_ config: LiveConfig) -> LiveConfig? {
         guard config.version > 0, isUsable(config.hafas), isUsable(config.vao), config.shop.baseURL.scheme == "https",
               config.shop.baseURL.host?.isEmpty == false,
-              config.hafasFallback.map(isUsable) ?? true,
               !config.userAgent.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         var c = config
         c.hafas = clamp(c.hafas, floor: minimumInterval[.oebbHafas] ?? 0.3)
-        c.hafasFallback = c.hafasFallback.map { clamp($0, floor: minimumInterval[.oebbHafas] ?? 0.3) }
         c.vao = clamp(c.vao, floor: minimumInterval[.vaoTariff] ?? 1.0)
         c.shop.minInterval = max(c.shop.minInterval, minimumInterval[.oebbShop] ?? 1.0)
         c.shop.timeout = min(max(c.shop.timeout, 3), 60)

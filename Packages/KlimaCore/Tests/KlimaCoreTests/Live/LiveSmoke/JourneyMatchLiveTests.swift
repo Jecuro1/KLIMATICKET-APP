@@ -39,8 +39,7 @@ final class JourneyMatchLiveTests: XCTestCase {
     }
 
     func testZugsucheAtMostThreeRequests() async throws {
-        var config = LiveConfig.default
-        config.hafasFallback = nil          // no second profile: a refusal is one HTTP request, not two
+        let config = LiveConfig.default
         let transport = BudgetTransport(URLSessionTransport(), budget: Self.budget)
         let client = HafasClient(config: config, transport: transport, throttle: RequestThrottle(), health: LiveHealth(),
                                  appVersion: "live-test")

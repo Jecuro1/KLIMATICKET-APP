@@ -3,7 +3,7 @@ import XCTest
 
 /// Every TripSearch / Reconstruction fixture decodes and matches `FX/golden.json` (SPEC §D2 WP-A 4).
 final class HafasDecodeTripSearchTests: XCTestCase {
-    /// Golden keys with journeys (TripSearch, paging, Reconstruction, legacy mgate).
+    /// Golden keys with journeys (TripSearch, paging, Reconstruction).
     static var journeyScenarios: [String] {
         Fixture.goldenKeys(prefix: "hafas/").filter { key in
             ((try? Fixture.golden(key))?["journeys"]) != nil
@@ -17,8 +17,7 @@ final class HafasDecodeTripSearchTests: XCTestCase {
 
     func testScenarioListIsComplete() {
         let s = Self.journeyScenarios
-        XCTAssertGreaterThanOrEqual(s.count, 17, "\(s)")
-        XCTAssertTrue(s.contains("legacy_mgate141_tripsearch_st_anton_innsbruck"))
+        XCTAssertGreaterThanOrEqual(s.count, 16, "\(s)")
         XCTAssertTrue(s.contains("reconstruction_innsbruck_lech_outReconL"))
     }
 
@@ -196,18 +195,6 @@ final class HafasDecodeTripSearchTests: XCTestCase {
         }
     }
 
-    func testLegacyMgateDecodesToTheSameShape() throws {
-        let legacy = try HafasCodec.journeyPage(from: Fixture.data("hafas/legacy_mgate141_tripsearch_st_anton_innsbruck.response"))
-        let gate = try HafasCodec.journeyPage(from: Fixture.data("hafas/tripsearch_st_anton_innsbruck.response"))
-        XCTAssertFalse(legacy.journeys.isEmpty)
-        let l = legacy.journeys[0], g = gate.journeys[0]
-        XCTAssertEqual(l.legs.map(\.kind), g.legs.map(\.kind))
-        XCTAssertEqual(l.rideLegs.first?.line?.category, "RJX")
-        XCTAssertEqual(l.rideLegs.first?.departure.plannedPlatform?.kind, .track)
-        XCTAssertTrue(l.refreshToken?.hasPrefix("¶HKI¶") == true)
-        XCTAssertNil(l.shopURL)
-    }
-
     func testReconstructionGolden() throws {
         let page = try HafasCodec.journeyPage(from: Fixture.data("hafas/reconstruction_innsbruck_lech_outReconL.response"))
         let g = try Fixture.golden("hafas/reconstruction_innsbruck_lech_outReconL")
@@ -307,7 +294,7 @@ final class ShopLinkDecodeTests: XCTestCase {
 final class HafasEnvelopeGoldenTests: XCTestCase {
     func testEveryHafasGoldenEnvelope() throws {
         let keys = Fixture.goldenKeys(prefix: "hafas/")
-        XCTAssertGreaterThanOrEqual(keys.count, 34)
+        XCTAssertGreaterThanOrEqual(keys.count, 33)
         for key in keys {
             let g = try Fixture.golden(key)
             let scenario = String(key.dropFirst("hafas/".count))

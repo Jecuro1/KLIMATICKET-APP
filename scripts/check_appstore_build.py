@@ -34,7 +34,7 @@ APP_BUNDLE_ID = "com.knitelarlberg.klimabilanz"
 MANIFEST = privacy_manifest.MANIFEST
 
 # {condition: [(phrase, what it stands for)]}. A phrase counts only if a search can see it: Swift keeps a literal of up to 15 bytes inside
-# the machine code (`itms-beta://`, `ALTAppGroups`, `oebbIPH` are in no data section), so each phrase is part of a longer literal or
+# the machine code (`itms-beta://`, `ALTAppGroups` are in no data section), so each phrase is part of a longer literal or
 # names a type (type names are always data) – scripts/test_check_appstore_build.py checks that against the source, and all of them were
 # found in the sideload build of 1.5.0.
 # Phrases for NOLIVE and NOACCOUNTS come from App/, Shared/ and Widgets/: the packages know no conditions, their texts stay linked.

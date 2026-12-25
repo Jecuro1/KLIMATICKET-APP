@@ -67,8 +67,7 @@ final class RadarTimeLiveTests: XCTestCase {
         }
         if let rawDir { try FileManager.default.createDirectory(at: rawDir, withIntermediateDirectories: true) }
 
-        var config = LiveConfig.default
-        config.hafasFallback = nil   // a fallback profile would be a second request on a PARSE/AUTH answer
+        let config = LiveConfig.default
         let transport = BudgetedTransport(URLSessionTransport(), limit: Self.budget)
         let client = HafasClient(config: config, transport: transport, throttle: RequestThrottle(), health: LiveHealth(), appVersion: "live-test")
 

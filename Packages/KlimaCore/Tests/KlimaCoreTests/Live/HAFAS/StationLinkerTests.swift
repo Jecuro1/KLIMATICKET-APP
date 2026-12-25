@@ -171,10 +171,10 @@ final class LiveConfigTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(LiveConfig.self, from: data), .default)
         XCTAssertNil(LiveConfigLoader.decode(data, current: .default), "same version is ignored")
         var newer = LiveConfig.default
-        newer.version = 2
+        newer.version = LiveConfig.default.version + 1
         newer.notice = "  Ticketpreise derzeit nur offline  "
         let decoded = try XCTUnwrap(LiveConfigLoader.decode(try LiveConfigLoader.encode(newer), current: .default))
-        XCTAssertEqual(decoded.version, 2)
+        XCTAssertEqual(decoded.version, LiveConfig.default.version + 1)
         XCTAssertEqual(decoded.notice, "Ticketpreise derzeit nur offline")
         var older = LiveConfig.default
         older.version = 0
@@ -223,10 +223,35 @@ final class LiveConfigTests: XCTestCase {
         c.version = 9
         c.hafas.aid = ""
         XCTAssertNil(LiveConfigLoader.decode(try LiveConfigLoader.encode(c), current: .default))
-        c = .default
-        c.version = 9
-        c.hafasFallback = nil
-        XCTAssertNotNil(LiveConfigLoader.decode(try LiveConfigLoader.encode(c), current: .default), "no fallback is allowed")
+    }
+
+    /// `data/live_config.json` is what installed apps download. It says the same as the build, and neither names a second identity.
+    func testThePublishedConfigIsTheBundledOne() throws {
+        var root = URL(fileURLWithPath: #filePath)
+        while root.path != "/", !FileManager.default.fileExists(atPath: root.appendingPathComponent("project.yml").path) {
+            root.deleteLastPathComponent()
+        }
+        let data = try Data(contentsOf: root.appendingPathComponent("data/live_config.json"))
+        XCTAssertEqual(try JSONDecoder().decode(LiveConfig.self, from: data), .default)
+        for json in [String(decoding: data, as: UTF8.self), String(decoding: try LiveConfigLoader.encode(.default), as: UTF8.self)] {
+            XCTAssertFalse(json.contains("hafasFallback"))
+            XCTAssertFalse(json.contains("\"IPH\"") || json.contains("\"AND\""), "the identity of an ÖBB app")
+        }
+        XCTAssertGreaterThan(LiveConfig.default.version, 1, "version 1 had the second identity: apps that still use it take this one")
+    }
+
+    /// Older files (and a cached copy of version 1) still carry `hafasFallback`: the key means nothing any more, the rest is read as before.
+    func testASecondIdentityInAConfigIsIgnored() throws {
+        var newer = LiveConfig.default
+        newer.version = LiveConfig.default.version + 1
+        newer.hafas.minInterval = 2
+        var object = try XCTUnwrap(try JSONSerialization.jsonObject(with: LiveConfigLoader.encode(newer)) as? [String: Any])
+        var second = try XCTUnwrap(object["hafas"] as? [String: Any])
+        second["aid"] = "another-identity"
+        object["hafasFallback"] = second
+        let decoded = try XCTUnwrap(LiveConfigLoader.decode(try JSONSerialization.data(withJSONObject: object), current: .default))
+        XCTAssertEqual(decoded, newer)
+        XCTAssertFalse(String(decoding: try LiveConfigLoader.encode(decoded), as: UTF8.self).contains("another-identity"), "nor is it cached")
     }
 
     func testUserAgentIsHonest() {

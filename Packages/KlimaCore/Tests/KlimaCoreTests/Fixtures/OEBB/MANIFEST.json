@@ -265,18 +265,6 @@
    "owner": "WP-A"
   },
   {
-   "path": "hafas/legacy_mgate141_tripsearch_st_anton_innsbruck.request.json",
-   "source": "journey-planner/fixtures/legacy_mgate141_tripsearch_st_anton_innsbruck.request.json",
-   "bytes": 1155,
-   "owner": "WP-A"
-  },
-  {
-   "path": "hafas/legacy_mgate141_tripsearch_st_anton_innsbruck.response.json",
-   "source": "journey-planner/fixtures/legacy_mgate141_tripsearch_st_anton_innsbruck.response.json",
-   "bytes": 56446,
-   "owner": "WP-A"
-  },
-  {
    "path": "hafas/reconstruction_innsbruck_lech_outReconL.request.json",
    "source": "journey-planner/fixtures/reconstruction_innsbruck_lech_outReconL.request.json",
    "bytes": 1051,

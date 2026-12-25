@@ -55,8 +55,7 @@ final class RadarModesLiveTests: XCTestCase {
         guard HafasLiveTests.enabled else { throw XCTSkip("KB_LIVE_TESTS=1 not set") }
         guard ProcessInfo.processInfo.environment["KB_RADAR_MODES"] == "1" else { throw XCTSkip("KB_RADAR_MODES=1 not set") }
 
-        var config = LiveConfig.default
-        config.hafasFallback = nil   // a fallback profile would be a second request on a PARSE/AUTH answer
+        let config = LiveConfig.default
         let transport = BudgetedTransport(URLSessionTransport(), limit: Self.budget)
         let client = HafasClient(config: config, transport: transport, throttle: RequestThrottle(), health: LiveHealth(), appVersion: "live-test")
 

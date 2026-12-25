@@ -16,7 +16,6 @@ final class HafasErrorTests: XCTestCase {
     }
 
     static let gate = "fahrplan.oebb.at/gate"
-    static let mgate = "fahrplan.oebb.at/bin/mgate.exe"
 
     func testBatchMapsEachServiceResult() async throws {
         let t = FixtureTransport(routes: [.init(urlSuffix: Self.gate, response: try Fixture.hafasResponse("batch_edge_cases_errors"))])
@@ -34,40 +33,12 @@ final class HafasErrorTests: XCTestCase {
         XCTAssertNil(status?.openUntil, "service errors never open the circuit")
     }
 
-    func testAuthOnPrimaryFallsBackToLegacyProfileFor6Hours() async throws {
-        let clock = FakeClock(Self.start)
-        let t = FixtureTransport(routes: [
-            .init(urlSuffix: Self.gate, response: try Fixture.hafasResponse("error_auth_invalid_aid")),
-            .init(urlSuffix: Self.mgate, response: try Fixture.hafasResponse("legacy_mgate141_tripsearch_st_anton_innsbruck")),
-        ])
-        let (client, health) = HafasClient.testClient(t, clock: clock)
-        let page = try await client.journeys(Self.query())
-        XCTAssertFalse(page.journeys.isEmpty)
-        XCTAssertEqual(t.recorded.map(\.url.absoluteString), ["https://fahrplan.oebb.at/gate", "https://fahrplan.oebb.at/bin/mgate.exe"])
-        let isFallback = await client.isUsingFallback
-        XCTAssertTrue(isFallback)
-        let status = await health.status()[.oebbHafas]
-        XCTAssertEqual(status?.lastError, .blocked(.oebbHafas), "primary AUTH reported in Settings")
-        XCTAssertNil(status?.openUntil)
-        // The legacy envelope: ver 1.41, client v String, other aid.
-        let legacy = try t.jsonBody(1)
-        XCTAssertEqual(legacy["ver"] as? String, "1.41")
-        XCTAssertEqual((legacy["auth"] as? [String: Any])?["aid"] as? String, "OWDL4fE4ixNiPBBm")
-
-        // The next call goes straight to the fallback …
-        _ = try await client.journeys(Self.query(5))
-        XCTAssertEqual(t.recorded.last?.url.absoluteString, "https://fahrplan.oebb.at/bin/mgate.exe")
-        XCTAssertEqual(t.recorded.count, 3)
-        // … until 6 h have passed.
-        clock.advance(6 * 3600 + 1)
-        _ = try await client.journeys(Self.query(10))
-        XCTAssertEqual(t.recorded[3].url.absoluteString, "https://fahrplan.oebb.at/gate")
-    }
-
-    func testAuthOnBothProfilesIsBlockedAndOpensCircuit6Hours() async throws {
+    /// The app has one identity at the ÖBB service. When it is refused, the app stops and says so: one request, no second identity, no
+    /// further request for 6 hours (a new config from `data/live_config.json` is the way back, `HafasClient.update(config:)`).
+    func testARefusedProfileIsFinal() async throws {
         let clock = FakeClock(Self.start)
         let auth = try Fixture.hafasResponse("error_auth_invalid_aid")
-        let t = FixtureTransport(routes: [.init(urlSuffix: Self.gate, response: auth), .init(urlSuffix: Self.mgate, response: auth)])
+        let t = FixtureTransport(routes: [.init(urlSuffix: Self.gate, response: auth)])
         let (client, health) = HafasClient.testClient(t, clock: clock)
         do {
             _ = try await client.journeys(Self.query())
@@ -75,7 +46,7 @@ final class HafasErrorTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? LiveError, .blocked(.oebbHafas))
         }
-        XCTAssertEqual(t.recorded.count, 2, "one fallback attempt, no further retries")
+        XCTAssertEqual(t.recorded.map(\.url.absoluteString), ["https://fahrplan.oebb.at/gate"], "one request, and to no other address")
         let open = await health.status()[.oebbHafas]?.openUntil
         XCTAssertEqual(open, clock.now.addingTimeInterval(6 * 3600))
         // While open: no I/O at all.
@@ -85,14 +56,16 @@ final class HafasErrorTests: XCTestCase {
         } catch {
             guard case .circuitOpen(.oebbHafas, _)? = error as? LiveError else { return XCTFail("\(error)") }
         }
-        XCTAssertEqual(t.recorded.count, 2)
+        XCTAssertEqual(t.recorded.count, 1)
+        // The profile that is asked is the web application's, never the one of ÖBB's own app.
+        let body = try t.jsonBody(0)
+        XCTAssertEqual((body["client"] as? [String: Any])?["type"] as? String, "WEB")
+        XCTAssertEqual((body["client"] as? [String: Any])?["name"] as? String, "webapp")
     }
 
     func testParseMapsToDecoding() async throws {
-        var config = LiveConfig.default
-        config.hafasFallback = nil
         let t = FixtureTransport(routes: [.init(urlSuffix: Self.gate, response: try Fixture.hafasResponse("error_parse_unknown_field"))])
-        let (client, _) = HafasClient.testClient(t, clock: FakeClock(Self.start), config: config)
+        let (client, _) = HafasClient.testClient(t, clock: FakeClock(Self.start))
         let errTxt = try XCTUnwrap(try Fixture.golden("hafas/error_parse_unknown_field")["errTxt"] as? String)
         do {
             _ = try await client.serverInfo()
@@ -101,19 +74,6 @@ final class HafasErrorTests: XCTestCase {
             XCTAssertEqual(error as? LiveError, .decoding(errTxt))
         }
         XCTAssertEqual(t.recorded.count, 1)
-    }
-
-    func testParseOnBothProfilesIsDecoding() async throws {
-        let parse = try Fixture.hafasResponse("error_parse_invalid_enum_rtmode")
-        let t = FixtureTransport(routes: [.init(urlSuffix: Self.gate, response: parse), .init(urlSuffix: Self.mgate, response: parse)])
-        let (client, _) = HafasClient.testClient(t, clock: FakeClock(Self.start))
-        do {
-            _ = try await client.journeys(Self.query())
-            XCTFail("expected .decoding")
-        } catch {
-            guard case .decoding? = error as? LiveError else { return XCTFail("\(error)") }
-        }
-        XCTAssertEqual(t.recorded.count, 2)
     }
 
     func test503TwiceRetriesOnceThenHTTP() async throws {
