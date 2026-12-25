@@ -1,0 +1,107 @@
+# Local test stack only (docs/CLOUD_SUPABASE.md §13). Never `supabase config push`: it would write the mock provider and the
+# test limits into the real project. The real project is set up by hand, in the order of docs/CLOUD_SUPABASE.md §14.
+#   npx --yes supabase@3.8.0 start          (from the root of the repository; keys: … status -o json)
+project_id = "klimabilanz"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[realtime]
+enabled = false
+
+[studio]
+enabled = false
+
+[storage]
+enabled = false
+
+[analytics]
+enabled = false
+
+# The mails of the test stack land here: http://127.0.0.1:54324
+[local_smtp]
+enabled = true
+port = 54324
+
+[auth]
+enabled = true
+# The Site URL is the fallback for every redirect that is not on the list: it is the app itself, never a web page.
+site_url = "klimabilanz://auth-callback"
+additional_redirect_urls = ["klimabilanz://auth-callback"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = true
+enable_anonymous_sign_ins = false
+enable_manual_linking = true
+minimum_password_length = 8
+
+[auth.passkey]
+enabled = true
+
+[auth.webauthn]
+rp_display_name = "KlimaBilanz"
+rp_id = "localhost"
+rp_origins = ["http://localhost"]
+
+# Higher than the real project (30 / 30 / 150), so that a whole test run fits into five minutes.
+[auth.rate_limit]
+email_sent = 10000
+sign_in_sign_ups = 3000
+token_verifications = 3000
+token_refresh = 3000
+
+[auth.email]
+enabled = true
+enable_confirmations = true
+double_confirm_changes = false
+secure_password_change = false
+max_frequency = "1s"
+otp_length = 6
+otp_expiry = 600
+
+[auth.email.template.confirmation]
+subject = "Dein Code für KlimaBilanz: {{ .Token }}"
+content_path = "./supabase/templates/code.html"
+
+[auth.email.template.magic_link]
+subject = "Dein Code für KlimaBilanz: {{ .Token }}"
+content_path = "./supabase/templates/code.html"
+
+[auth.email.template.email_change]
+subject = "Dein Code für KlimaBilanz: {{ .Token }}"
+content_path = "./supabase/templates/code.html"
+
+# The app never asks for this one, but anybody can request it for any address: it says the same as the others.
+[auth.email.template.recovery]
+subject = "Dein Code für KlimaBilanz: {{ .Token }}"
+content_path = "./supabase/templates/code.html"
+
+# Stands in for Google, Microsoft, Apple and the browser providers: supabase/tests/mock-idp.mjs speaks OpenID Connect on this port.
+[auth.external.keycloak]
+enabled = true
+client_id = "klimabilanz-test"
+secret = "mock-only"
+url = "http://host.docker.internal:54390"
+email_optional = true
+
+[edge_runtime]
+enabled = true
+policy = "oneshot"
+
+[functions.account-delete]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/account-delete/index.ts"

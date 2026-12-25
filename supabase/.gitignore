@@ -1,0 +1,7 @@
+# state of the Supabase CLI, and everything that could hold a key
+.branches
+.temp
+.env*
+*.pem
+*.p8
+signing_keys.json
