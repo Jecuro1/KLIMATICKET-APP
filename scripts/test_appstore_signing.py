@@ -285,6 +285,18 @@ class SigningTests(unittest.TestCase):
                          "Verteilungszertifikate: 4 (Apple erlaubt 3) · von hier: ein Probelauf, Build 1001, Build 1003\n")
         self.assertEqual({method for method, _, _ in portal.calls}, {"GET"})
 
+    def test_the_limit_is_known_by_the_count_when_apple_words_it_differently(self):
+        portal = self.portal(builds=["VALID", "VALID"], refuse={("POST", "/v1/certificates"): (409, "Maximum number of certificates generated")})
+        portal.earlier_run("1001.1", "OLD")
+        code, _, err = self.run_main(portal, "create", "--label", "1003.1", "--app", "A1")
+        self.assertEqual(code, 1)
+        self.assertIn("Maximum number", err, "two of three: something else is wrong")
+        self.assertIn("OLD", portal.certificates)
+        portal.earlier_run("1002.1", "NEWEST")
+        code, _, err = self.run_main(portal, "create", "--label", "1003.1", "--app", "A1")
+        self.assertNotIn("OLD", portal.certificates)
+        self.assertIn("NEWEST", portal.certificates)
+
     def test_no_certificate_goes_without_need(self):
         portal = self.portal(builds=["VALID", "VALID"])
         portal.earlier_run("1001.1", "OLD")

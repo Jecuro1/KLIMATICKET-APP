@@ -597,7 +597,7 @@ class AppStoreTests(unittest.TestCase):
         for builds in ([], [("1.5.0", "1001", "INVALID", None)]):
             code, said, waited, _ = self.wait(builds, reason)
             self.assertEqual((code, waited), (5, 0.0))
-            self.assertIn("Fehler 90626: Invalid Siri Support. Contact <…>", said)
+            self.assertIn("Fehler von Apple, 90626: Invalid Siri Support. Contact <…>", said)
 
     def test_error_keeps_apples_code_and_hides_the_ids(self):
         fake = FakeAsc()

@@ -542,7 +542,7 @@ def upload_problems(client, app, build):
         state = detail.get("state") or state
         for kind, label in (("errors", "Fehler"), ("warnings", "Hinweis"), ("infos", "Info")):
             for entry in detail.get(kind) or []:
-                lines.append(client.scrub(f"{label} {entry.get('code', '')}: {entry.get('description', '')}".strip()))
+                lines.append(client.scrub(f"{label} von Apple, {entry.get('code', '')}: {entry.get('description', '')}".strip()))
     return state, lines
 
 

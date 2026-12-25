@@ -46,6 +46,7 @@ TARGETS = (("app", "com.knitelarlberg.klimabilanz", "KB_APP_PROFILE"),
 PROFILE_PREFIX = "KlimaBilanz CI"
 OURS = re.compile(re.escape(PROFILE_PREFIX) + r" (?:(\d+)\.\d+|Probe [\d.]+) \w+")
 PROFILE_FOLDERS = ("~/Library/Developer/Xcode/UserData/Provisioning Profiles", "~/Library/MobileDevice/Provisioning Profiles")
+LIMIT = 3   # distribution certificates per team, as Apple refuses a fourth
 INTERMEDIATE = "https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer"
 PORTAL = "developer.apple.com/account › Certificates, Identifiers & Profiles › Identifiers"
 
@@ -125,10 +126,10 @@ def create_certificate(client, workspace, app=None):
         request = f.read()
     body = {"data": {"type": "certificates", "attributes": {"certificateType": "DISTRIBUTION", "csrContent": request}}}
     status, payload = client.request("POST", "/v1/certificates", body)
-    if limit_reached(status, payload) and app and make_room(client, app):
+    if limit_reached(client, status, payload) and app and make_room(client, app):
         status, payload = client.request("POST", "/v1/certificates", body)
-    if limit_reached(status, payload):
-        raise AscError(f"Apple stellt kein weiteres Verteilungszertifikat aus, es gibt schon {certificate_count(client)} (Grenze: 3). "
+    if limit_reached(client, status, payload):
+        raise AscError(f"Apple stellt kein weiteres Verteilungszertifikat aus, es gibt schon {certificate_count(client)} (Grenze: {LIMIT}). "
                        "Im Entwicklerportal unter Certificates ein altes „Apple Distribution“ widerrufen, dann neu starten.", status)
     if status != 201:
         client.fail("Verteilungszertifikat anlegen", status, payload)
@@ -143,8 +144,9 @@ def create_certificate(client, workspace, app=None):
     workspace.save()
 
 
-def limit_reached(status, payload):
-    return status == 409 and "already have a current" in json.dumps(payload)
+def limit_reached(client, status, payload):
+    """Apple says „You already have a current Distribution certificate …“, and a 409 for other reasons, too. The count speaks for itself."""
+    return status == 409 and ("already have a current" in json.dumps(payload) or certificate_count(client) >= LIMIT)
 
 
 def certificate_count(client):
@@ -271,7 +273,7 @@ def replaceable(builds, numbers):
 def overview(client):
     """One line for the owner: a certificate that belongs to a build should not be revoked by hand."""
     builds = ", ".join(f"Build {number}" if number else "ein Probelauf" for number, _ in sorted(certificates_of_runs(client).values())) or "keines"
-    return f"Verteilungszertifikate: {certificate_count(client)} (Apple erlaubt 3) · von hier: {builds}"
+    return f"Verteilungszertifikate: {certificate_count(client)} (Apple erlaubt {LIMIT}) · von hier: {builds}"
 
 
 def make_room(client, app):
@@ -286,7 +288,7 @@ def make_room(client, app):
         client.fail("Altes Verteilungszertifikat widerrufen", status, payload)
     for profile in profiles:
         client.request("DELETE", f"/v1/profiles/{profile}")
-    print(f"Apple erlaubt drei Verteilungszertifikate. Das von Build {number or 'ohne Nummer'} ist abgelöst und jetzt widerrufen, Apple schickt "
+    print(f"Apple erlaubt {LIMIT} Verteilungszertifikate. Das von Build {number or 'ohne Nummer'} ist abgelöst und jetzt widerrufen, Apple schickt "
           "dazu eine E-Mail.", flush=True)
     return True
 
