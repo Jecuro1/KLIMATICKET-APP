@@ -102,6 +102,7 @@ jobs:
             echo "App in App Store Connect: vorhanden"
             python3 scripts/asc_api.py check-bundle-id --bundle-id "$APP_BUNDLE_ID" --capability APP_GROUPS
             python3 scripts/asc_api.py check-bundle-id --bundle-id "$WIDGET_BUNDLE_ID" --capability APP_GROUPS
+            python3 scripts/appstore_signing.py overview --dir "$RUNNER_TEMP/sign"
             python3 scripts/asc_api.py testflight --app "$APP"
           } | tee build-report.txt
           { echo '### App Store Connect'; echo; sed 's/^/- /' build-report.txt; } >> "$GITHUB_STEP_SUMMARY"

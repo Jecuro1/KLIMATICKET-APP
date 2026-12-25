@@ -260,6 +260,16 @@ class SigningTests(unittest.TestCase):
         self.assertEqual({name for name in portal.profiles.values() if "1001" in name}, set())
         self.assertEqual(len([name for name in portal.profiles.values() if "1002.1" in name]), 2)
 
+    def test_the_overview_says_which_builds_need_their_certificate(self):
+        portal = self.portal()
+        self.assertEqual(self.run_main(portal, "overview")[:2], (0, "Verteilungszertifikate: 1 (Apple erlaubt 3) · von hier: keines\n"))
+        portal.earlier_run("1003.1", "A")
+        portal.earlier_run("1001.2", "B")
+        portal.earlier_run("Probe 51784962139.1", "C")
+        self.assertEqual(self.run_main(portal, "overview")[1],
+                         "Verteilungszertifikate: 4 (Apple erlaubt 3) · von hier: ein Probelauf, Build 1001, Build 1003\n")
+        self.assertEqual({method for method, _, _ in portal.calls}, {"GET"})
+
     def test_no_certificate_goes_without_need(self):
         portal = self.portal(builds=["VALID", "VALID"])
         portal.earlier_run("1001.1", "OLD")

@@ -13,6 +13,8 @@ and an App Store profile each for the app and the widget extension, made for thi
   probe --dir DIR --label TEXT
       `create` and `drop` in one, on Linux: may the API key sign, and do both App IDs have the App Group? (No API call says which groups
       an App ID has, only a profile does.)
+  overview --dir DIR
+      How many distribution certificates there are and which builds they belong to. Changes nothing.
 
 `drop` is for a run that uploaded nothing. The certificate of an uploaded build stays: "Builds already uploaded to App Store Connect but
 not yet submitted for App Review may be marked as Invalid Binary if they were signed with a revoked certificate"
@@ -265,6 +267,12 @@ def replaceable(builds, numbers):
     return min(free)[1] if free else None
 
 
+def overview(client):
+    """One line for the owner: a certificate that belongs to a build should not be revoked by hand."""
+    builds = ", ".join(f"Build {number}" if number else "ein Probelauf" for number, _ in sorted(certificates_of_runs(client).values())) or "keines"
+    return f"Verteilungszertifikate: {certificate_count(client)} (Apple erlaubt 3) · von hier: {builds}"
+
+
 def make_room(client, app):
     """Revokes one certificate of an earlier run (`replaceable`) and deletes its profiles. False when none may go."""
     certificates = certificates_of_runs(client)
@@ -336,18 +344,21 @@ def install(workspace, environment_file):
 
 def main(argv=None, opener=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("create", "drop", "probe"))
+    parser.add_argument("command", choices=("create", "drop", "probe", "overview"))
     parser.add_argument("--dir", required=True)
     parser.add_argument("--label", default="")
     parser.add_argument("--app")
     parser.add_argument("--keychain", action="store_true")
     parser.add_argument("--unless-uploaded", nargs=2, metavar=("APP", "BUILD"))
     args = parser.parse_args(argv)
-    if args.command != "drop" and not re.fullmatch(r"[\w. -]{1,40}", args.label):
+    if args.command in ("create", "probe") and not re.fullmatch(r"[\w. -]{1,40}", args.label):
         parser.error("--label: 1 to 40 letters, digits, dots, dashes or spaces")
     workspace = Workspace(args.dir)
     try:
         client = asc_api.client_from_env(opener=opener, redact=workspace.state.get("hidden", ()))
+        if args.command == "overview":
+            print(overview(client))
+            return 0
         if args.command == "create":
             create(client, workspace, args.label, args.app)
             if args.keychain:
