@@ -154,7 +154,9 @@ final class TripViaTests: XCTestCase {
 
     func testDetourWithDiscountsAndFareIndex() throws {
         let est = try estimator(fareIndex: [.init(validFrom: "2026-12-13", factor: 1.035)])
-        let vc = est.estimate(from: innsbruck, via: [villach], to: graz, mode: .train, discount: .vorteilscard)
+        // A fixed day before the increase: without a date the estimate uses today, which is past 13.12.2026 by now.
+        let before = Calendar.vienna.date(from: DateComponents(year: 2026, month: 12, day: 12, hour: 8))!
+        let vc = est.estimate(from: innsbruck, via: [villach], to: graz, mode: .train, discount: .vorteilscard, date: before)
         XCTAssertEqual(vc.fareEUR, 42.6, accuracy: 0.001)
         XCTAssertTrue(vc.explanation.hasSuffix("· mit Vorteilscard"))
         let later = Calendar.vienna.date(from: DateComponents(year: 2027, month: 1, day: 10, hour: 8))!
