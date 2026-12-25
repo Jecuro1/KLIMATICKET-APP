@@ -514,7 +514,10 @@ def check(app, conditions, version=None, build=None, signed=False, app_group=Non
     errors += problems
     if "APPSTORE" in conditions and not problems and os.path.exists(found[0].file("Assets.car")):
         fine.append(f"{found[0].name}/Assets.car: keine Landeswappen")
-    errors += sound_problems(found, conditions)
+    problems = sound_problems(found, conditions)
+    errors += problems
+    if "NOLIVE" in conditions and not problems:
+        fine.append(f"{found[0].name}: keine Töne des Aussteige-Weckers")
     fine += live_addresses(found, conditions)
     problems = info_problems(found, conditions, version, build) + config_problems(found[0], conditions)
     errors += problems

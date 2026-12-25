@@ -262,14 +262,20 @@ class AppStoreBuildTests(unittest.TestCase):
         self.assertFalse(any(line.startswith("Live-Dienste") for line in self.check("APPSTORE NOACCOUNTS")[2]), "intern has live data")
 
     def test_no_sound_of_the_wecker_without_live_data(self):
+        none = "KlimaBilanz.app: keine Töne des Aussteige-Weckers"
         self.write(self.app, "hinweis.wav", b"RIFF")
-        self.assertEqual(self.errors(), [])
+        errors, _, fine = self.check()
+        self.assertEqual(errors, [])
+        self.assertIn(none, fine)
         for name in ("exitalarm-glocke.wav", "exitalarm-sanft.wav"):
             self.write(self.app, name, b"RIFF")
-        found = self.errors()
+        found, _, fine = self.check()
         self.assertEqual(len(found), 1, found)
         self.assertIn("2 Töne des Aussteige-Weckers (exitalarm-glocke.wav …)", found[0])
-        self.assertEqual(self.errors("APPSTORE NOACCOUNTS"), [], "the internal variant has the Wecker")
+        self.assertNotIn(none, fine)
+        errors, _, fine = self.check("APPSTORE NOACCOUNTS")
+        self.assertEqual(errors, [], "the internal variant has the Wecker")
+        self.assertNotIn(none, fine)
 
     # --- leftover texts ------------------------------------------------------------------------------------
 
