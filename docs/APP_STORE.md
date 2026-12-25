@@ -23,7 +23,8 @@ Stand: 25. Dezember 2026
 
 **Konto und Cloud-Sicherung kommen noch dazu.** So hast du es entschieden, dein Helfer baut gerade daran. Für dich heißt das:
 
-- **Schritt 1 bis 4 kannst du jetzt schon machen.** Davon musst du später nichts wiederholen.
+- **Schritt 1 bis 4 kannst du jetzt schon machen.** Davon musst du später nichts wiederholen. Nur mit den Rechtstexten (4c) gehst du besser erst
+  zu jemandem, wenn das Konto fertig ist: Die Datenschutzerklärung ändert sich dadurch, und du zahlst sonst zweimal.
 - **Mit Schritt 5 bis 8 wartest du,** bis dein Helfer sagt, dass alles fertig ist. Bis dahin ändern sich noch die Texte, die Bilder und die Antworten
   zum Datenschutz.
 
