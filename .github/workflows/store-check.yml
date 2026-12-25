@@ -6,7 +6,8 @@ name: App-Store-Variante prüfen
 #   • "[store-build]" in the commit message of a push checks the variant store, "[store-build:intern]" the variant intern, both tags
 #     check both (ios.yml calls this file)
 #   • by hand: Actions › App-Store-Variante prüfen › Run workflow – only this one job runs. With „screens“ it also takes pictures of the
-#     variant (demo data, light and dark) from a Debug simulator build with the same conditions – the only build that has the scenes
+#     variant (demo data, light and dark) from a Debug simulator build with the same conditions – the only build that has the scenes.
+#     „screens“ = store takes the pictures for the App Store page instead (scripts/store_screenshots.sh, artifact „app-store-bilder“)
 # On Linux, faster, without the bundle: tools/typecheck/run.sh --define "$(python3 scripts/appstore_flavor.py store)"
 
 on:
@@ -23,7 +24,7 @@ on:
         options: [store, intern]
         default: store
       screens:
-        description: "Auch Bildschirmfotos der Variante aufnehmen, z. B. onboarding,settings,settingsEnd (leer = keine)"
+        description: "Bildschirmfotos: store = die Bilder für die App-Store-Seite · oder einzelne Ansichten wie settings,trips · leer = keine"
         type: string
         default: ""
 
@@ -111,8 +112,12 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.screens != ''
         env:
           SCREENS_INPUT: ${{ inputs.screens }}
+          VARIANT: ${{ inputs.variant }}
         run: |
           set -euo pipefail
+          if [ "$SCREENS_INPUT" = "store" ] && [ "$VARIANT" != "store" ]; then
+            echo "::error title=Bilder::Die Bilder für die App-Store-Seite gibt es nur von der Variante store"; exit 1
+          fi
           SETTINGS=(); while IFS= read -r LINE; do SETTINGS+=("$LINE"); done < build/flavor-settings.txt
           UDID=$(python3 scripts/pick_simulator.py)
           xcodebuild build \
@@ -122,14 +127,18 @@ jobs:
             "${SETTINGS[@]}" \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
             > build/sim-build.log 2>&1 || { grep -E "error:" build/sim-build.log | sort -u | head -60; tail -20 build/sim-build.log; exit 1; }
-          SCREENS=$(printf '%s' "$SCREENS_INPUT" | tr ',' ' ')
-          export SCREENS
-          bash scripts/capture_screenshots.sh "$UDID" build/sim/Build/Products/Debug-iphonesimulator/KlimaBilanz.app shots
+          if [ "$SCREENS_INPUT" = "store" ]; then
+            bash scripts/store_screenshots.sh build/sim/Build/Products/Debug-iphonesimulator/KlimaBilanz.app shots
+          else
+            SCREENS=$(printf '%s' "$SCREENS_INPUT" | tr ',' ' ')
+            export SCREENS
+            bash scripts/capture_screenshots.sh "$UDID" build/sim/Build/Products/Debug-iphonesimulator/KlimaBilanz.app shots
+          fi
 
       - name: Bildschirmfotos hochladen
         if: github.event_name == 'workflow_dispatch' && inputs.screens != ''
         uses: actions/upload-artifact@v4
         with:
-          name: variant-screens-${{ inputs.variant }}
+          name: ${{ inputs.screens == 'store' && 'app-store-bilder' || format('variant-screens-{0}', inputs.variant) }}
           path: shots
-          retention-days: 14
+          retention-days: ${{ inputs.screens == 'store' && 90 || 14 }}
