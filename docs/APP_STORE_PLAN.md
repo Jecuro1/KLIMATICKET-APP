@@ -105,6 +105,7 @@ the upload: 1.5.0 (1003), and 1.5.0 (1007) with T2 and T4 in it. A run takes twe
 - **Version** = newest release tag, or the input. **Build** = above everything App Store Connect has seen, refused uploads included, and at
   least 1000 + run number: a range of its own, the sideload builds count from 100. Start the whole run again, not only a failed part.
 - **No Mac for 15 minutes** ("not acquired by Runner"): start again, or with `inputs[runner]=macos-26-intel` (same Xcode 26.6, slower).
+  `ios.yml` and `store-check.yml` have the same input when started by hand.
 - **The certificate of an uploaded build is not revoked** – the plan below had assumed that this is harmless. Apple:
   "Builds already uploaded to App Store Connect but not yet submitted for App Review may be marked as Invalid Binary if they were signed with
   a revoked certificate" (https://developer.apple.com/support/certificates/); an Apple engineer adds that TestFlight then no longer installs

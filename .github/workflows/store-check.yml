@@ -16,6 +16,9 @@ on:
       variant:
         type: string
         default: store
+      runner:
+        type: string
+        default: macos-26
   workflow_dispatch:
     inputs:
       variant:
@@ -27,6 +30,11 @@ on:
         description: "Bildschirmfotos: store = die Bilder für die App-Store-Seite · oder einzelne Ansichten wie settings,trips · leer = keine"
         type: string
         default: ""
+      runner:
+        description: "Mac von GitHub. Bekommt der Lauf 15 Minuten lang keinen, den anderen nehmen (gleiches Xcode, langsamer)"
+        type: choice
+        options: [macos-26, macos-26-intel]
+        default: macos-26
 
 permissions:
   contents: read
@@ -34,8 +42,8 @@ permissions:
 jobs:
   check:
     name: Bauen und prüfen (unsigniert)
-    runs-on: macos-26
-    timeout-minutes: 60
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: ${{ inputs.runner == 'macos-26-intel' && 120 || 60 }}
     steps:
       - uses: actions/checkout@v5
         with:
