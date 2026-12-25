@@ -251,7 +251,8 @@ struct OnbWelcomeStep: View {
             return
         }
         Task {
-            switch await DataHubRestore.preview(url: url, title: url.lastPathComponent, container: context.container) {
+            // Without „.json“: with it the name in the title font breaks in the middle of the extension.
+            switch await DataHubRestore.preview(url: url, title: url.deletingPathExtension().lastPathComponent, container: context.container) {
             case .success(let made): backupPreview = made
             case .failure(let failure):
                 app.showToast("exclamationmark.triangle.fill", "Nicht wiederherstellbar", failure.message, haptic: .warning)
