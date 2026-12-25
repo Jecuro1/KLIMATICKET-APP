@@ -290,8 +290,10 @@ fehlt alles, was von ihr abhängt (`dependencies`). Fehlt ein Empfänger, versch
 |---|---|---|
 | `APPSTORE` | „Offizielle Logos & Wappen“, der Dienst „Update-Prüfung“ | Offline-Modus: stoppt „die Live-Konfiguration“ statt auch die Update-Prüfung; GitHub: „Tarife und Live-Konfiguration automatisch“; „Automatisch prüfen“ (Tarife) liegt unter Preisberechnung statt unter Updates |
 | `NOACCOUNTS` | der Empfänger „KlimaBilanz-Server (Cloudflare)“ mit „Konto & Sync“ und „Server-Einstellungen“ | „Der Tarif-Download zählt nicht mit.“ statt „Sync, Updates und Logo-Pakete …“ |
+| `NOLIVE` | „Fahrplan & Echtzeit“ und „Live-Ticketpreise“ und mit ihnen Live-Mitteilungen, Aussteige-Wecker, Zug-Radar, Züge suchen und Störungen; die Empfänger ÖBB-Fahrplan, ÖBB-Ticketshop und VAO; der Dienst „Live-Konfiguration“; der Offline-Modus samt Karte; die Live-Zähler im Datenschutz | Pendel-Modus: „Deine nächste Pendelfahrt in der Übersicht“; der Datenschutz beginnt mit „2 Empfänger, mehr nicht“ statt mit den Zählern |
 
-Alles zu Live-Daten ist in der Variante `intern` Wort für Wort dasselbe (`testAMissingFeatureIsListedAndCountedNowhere`). Für die Variante
-ohne Live-Daten genügt `FeatureBuild(withoutFeatures: [.liveTimetable, .livePrices], services: [.liveConfig], recipients: [.oebbTimetable,
-.oebbShop, .vao])`: Radar, Züge suchen, Störungen, Live-Mitteilungen und Aussteige-Wecker fallen dann von selbst weg, `offlineStops` ist
-leer (die Karte Offline-Modus und der Live-Zähler gehören dann ausgeblendet).
+Alles zu Live-Daten ist in der Variante `intern` Wort für Wort dasselbe (`testAMissingFeatureIsListedAndCountedNowhere`). In der Variante
+`store` (alle drei Bedingungen) bleiben 12 der 20 Funktionen; kein Text dort spricht von etwas, das fehlt (`testWithoutLiveDataNoTextSpeaksOfIt`).
+
+„Karten“ (`FeatureService.maps`): Sonst nennt nur das Zug-Radar Apple Karten als Empfänger. Ohne Radar gibt es trotzdem Karten – Österreich-Karte,
+Fahrt, Haltestelle –, also steht der Dienst dort als eigene Zeile, mit demselben Wortlaut. Mit Radar erscheint er nicht.

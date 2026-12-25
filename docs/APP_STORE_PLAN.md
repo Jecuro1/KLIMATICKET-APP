@@ -26,7 +26,8 @@ secret without that gate.
   the conditions, so it would never be true there. `check_integration.py` reports that, and every misspelt condition (`#if NOLIFE` is
   silently false – the code would stay in the store build).
 - **Check on Linux** (three runs, each sees code the others skip): `tools/typecheck/run.sh` with no define, with
-  `--define "$(python3 scripts/appstore_flavor.py intern)"` and with `--define "$(python3 scripts/appstore_flavor.py store)"`.
+  `--define "$(python3 scripts/appstore_flavor.py intern)"` and with `--define "$(python3 scripts/appstore_flavor.py store)"`. After a change to
+  a demo scene also with `DEBUG` in front of the conditions of `store`: that is the build the store pictures come from.
 - **Check on macOS, no secrets:** put `[store-build]` (variant store) or `[store-build:intern]` in the commit message, both tags for both. By
   hand, only this one job: *Actions › App-Store-Variante prüfen*, or
   `gh api -X POST repos/Jecuro1/KLIMATICKET-APP/actions/workflows/store-check.yml/dispatches -f ref=main -f 'inputs[variant]=store'`.
@@ -34,9 +35,9 @@ secret without that gate.
   also takes pictures of the variant itself, from a Debug build with the same conditions (artifact `variant-screens-<variant>`); the pictures
   of ios.yml always show the sideload build. A job that ends as "cancelled" without a single step found no free macOS runner at GitHub ("not
   acquired by Runner"): start it again.
-- **When a track is done with its compile-outs** (open: T3)**:** delete its line in `PENDING` in `scripts/check_appstore_build.py`. Until then leftover
-  texts are warnings in CI (`--allow-pending`); without that option – the upload – they are errors. New phrase for `FORBIDDEN`: more than 15
-  bytes, or the name of a type. Swift keeps shorter literals inside the machine code, where no search finds them; of the phrases planned
+- **All compile-outs are done,** so `PENDING` in `scripts/check_appstore_build.py` is empty and a leftover text is an error in every check. A track
+  that starts a new one enters itself there: until it is finished, its leftovers are warnings in CI (`--allow-pending`). New phrase for
+  `FORBIDDEN`: more than 15 bytes, or the name of a type. Swift keeps shorter literals inside the machine code, where no search finds them; of the phrases planned
   below, `itms-beta`, `sidestore.io`, `ALTAppGroups` and `oebbIPH` were not in the 1.5.0 binary at all.
 - **For T7:** pass every line of `appstore_flavor.py <variant> --build-settings` to `xcodebuild archive` (see `store-check.yml`), run
   `appstore_plist.py App/Supporting/Info.plist --conditions "$COND" --entitlements App/Supporting/KlimaBilanz.entitlements` after
@@ -69,11 +70,11 @@ instead of carrying conditions of its own (`app.isShowingUpdate`, `app.updateMan
 - **Install links:** the `itms-services` scheme sits in `App/Sources/Services/DirectInstallLink.swift`, KlimaCore only escapes the address.
 - **Logos and Wappen:** `LogoPackStore` is `NoLogos` there (every lookup answers „none“, no configuration, no download), no switch, no
   row in Funktionen. The pictures are out too: they moved into `App/Resources/Wappen.xcassets`, and `appstore_flavor.py --build-settings`
-  passes `EXCLUDED_SOURCE_FILE_NAMES=Wappen.xcassets`. Xcode honours it for a catalog: `Assets.car` of both variants has no Wappen, the one
+  passes `EXCLUDED_SOURCE_FILE_NAMES=Wappen.xcassets` (with T3 also the sounds of the Aussteige-Wecker). Xcode honours it for a catalog: `Assets.car` of both variants has no Wappen, the one
   of the sideload build names 27 (`check_appstore_build.py` looks).
 - **App Group:** only the registered group; no search in a provisioning profile or for renamed groups.
 - **CI modes:** `#if DEBUG || !APPSTORE` – a Release build of a variant has no `-KBScreenshot`, `-KBPerf`, `-KBTheme`, no `ScreenshotRouter` and no
-  frame monitor. A Debug build of a variant keeps them for its screenshots (T8). For T3 this means: the demo scenes need no `#if NOLIVE`.
+  frame monitor. A Debug build of a variant keeps them for its screenshots (T8).
 - „Cloud-Sync einrichten“ (your own server) is out; texts name no other store and no setup guide on GitHub.
 
 **T4 – what `NOACCOUNTS` takes out.** `AuthService`, `SyncService` (its class; the row mappings stay, backups use them), `AuthButtonStack`, the
@@ -90,9 +91,29 @@ provider logos, `SetAccountSection` with „Abmelden“, the account switch in `
 **T2 and T4, checked on macOS on 2026-12-25** (store-check.yml, both variants): 0 errors, none of the 17 texts of `APPSTORE` and none of the 10
 of `NOACCOUNTS` is left in the finished app, and the pictures of `intern` show no empty section and no dead row.
 
-**For T3:** add a `livePart` to `AppFlavor.features` (the call is in docs/FUNCTIONS_HUB.md §15); then the hub, its counts and the privacy overview drop the
-live rows by themselves. Still to hide there: the Offline-Modus card (`offlineStops` is empty then) and the live counters of
-`FeaturePrivacyView`. Sentences that name the live consent next to something else: `DataHubText.privacy`, `DataHubRestoreSheet.settingsNote`.
+**T3 – what `NOLIVE` takes out.** Whole files (planner, radar, disruptions, live follow, Anschluss-Wächter, Aussteige-Wecker, the live services),
+conditions inside the others. No build with `NOLIVE` contains a `LiveDataService`, so nothing in it can ask the ÖBB or the VAO, with or without a
+switch. The rest of the app asks `AppFlavor.hasTimetable` and `AppFlavor.features`.
+- **Gone:** the tab „Fahrplan“ (four tabs stay), Abfahrten, Zug-Radar, Züge suchen, Störungen, Live verfolgen, Live-Mitteilungen, Anschluss-Wächter,
+  Aussteige-Wecker, live prices, Offline-Modus, Einstellungen › Live-Daten; the widgets Nächste Verbindung, Abfahrten and Störungen; the
+  controls Zug-Radar, Verbindung suchen and Live verfolgen; the Live Activities of the two; every App Intent that led there. `klimabilanz://plan`,
+  `board` and `radar` just open the app. The sounds of the Wecker are left out like the Wappen, `check_appstore_build.py` looks for them.
+- **Stays, and works without a network:** seven widgets, two controls, two Live Activities („Unterwegs“, „Aufzeichnung läuft“), six App Shortcuts, 12
+  of the 20 rows of Funktionen, every card and preset of the Übersicht. Where a feature had a live half, the other half got its own words:
+  - *Pendel-Modus:* the next ride from the plan the user entered, with countdown and „Erfassen“; no trains, no „Verbindung suchen“.
+  - *Meine Routen, Alarme:* list, editor and reminders; no search. *Kalender-Vorschläge:* „Ich fahre hin“ instead of „Verbindung suchen“.
+  - *Fahrten erkennen:* without the look into the timetable, and the log does not say that none fitted. *KI:* without the planner question.
+  - *Automatik:* without the trigger „Verspätung“. A stored rule of that kind (another build, a backup) is parked: in no list, and written
+    back unchanged, so it is there again in a build that has the trigger.
+  - A price that another build looked up counts as one saved at the time: „… beim Erfassen gespeichert“.
+- **Demo scenes do need conditions** (T2 had assumed the opposite): the Debug build of `store` compiles them, so a scene with a live type stands
+  behind `#if !NOLIVE`, and the scenes of what stays show their offline half.
+- **Texts of the package** cannot follow a condition. KlimaCore takes a parameter (`FeatureBuild`, `DetectionRejection.text(usesTimetable:)`), and
+  what nobody asks for stays in the binary unread. The same goes for its ÖBB client; the check prints whether the addresses are still there.
+- **All builds: `hafasFallback` is gone.** It was a safety net: when the ÖBB timetable refused the app's own profile, the app asked again for six
+  hours with the name and key of the ÖBB's iPhone app – another app's identity, which App Review Guideline 5.2.2 rules out and nobody had
+  permitted. The normal access is the same as before. Without the net a refusal ends live data at once, until a new `data/live_config.json`
+  with a higher `version` is on main. Installed versions up to 1.5.0 read that file too and lose the second identity with it.
 
 **T7 – TestFlight works.** `.github/workflows/appstore.yml`. Two builds on 2026-12-25, both with the internal testers two to three minutes after
 the upload: 1.5.0 (1003), and 1.5.0 (1007) with T2 and T4 in it. A run takes twenty minutes, plus the wait for a free Mac.

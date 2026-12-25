@@ -169,4 +169,4 @@ Vor jeder Fahrt, auf die du dich verlässt, einmal durchgehen. Notiere Gerät, i
 | App: Dienst, Standort, Wecker, Speicher | `App/Sources/Features/ExitAlarm/` |
 | AlarmKit-Metadaten, „Öffnen“-Taste | `Shared/ExitAlarmShared.swift`, `Widgets/Sources/ExitAlarmLiveActivity.swift` |
 | Einstellungen | `App/Sources/Features/Settings/SetExitAlarmSection.swift` |
-| Töne | `scripts/gen_exit_alarm_sounds.py` → `App/Resources/exitalarm-*.wav` |
+| Töne | `scripts/gen_exit_alarm_sounds.py` → `App/Resources/exitalarm-*.wav`; ohne Live-Daten (`NOLIVE`) sind sie nicht in der App (`scripts/appstore_flavor.py`) |
