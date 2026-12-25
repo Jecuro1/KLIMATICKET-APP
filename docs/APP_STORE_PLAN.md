@@ -87,7 +87,7 @@ twenty minutes after the start, three of them after the upload.
 - **Public logs:** `scripts/appstore_env.sh` trims and masks the secrets, `appstore_signing.py` masks the name of the account holder and the
   team before anything is said, xcodebuild writes into files, and `appstore_hints.py` prints scrubbed lines with German advice.
   `check_integration.py` watches over it, and over the scripts not calling anything that submits, releases or invites.
-- **Not seen yet:** the second way to upload (altool, only after a login or connection error), a certificate making room, the other runners,
+- **Not seen yet:** the second way to upload (altool, only after a login or connection error), a certificate making room, `macos-26-intel`,
   the variant `store`.
 
 # PART B: Implementation plan (trunk, small commits on main)

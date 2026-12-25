@@ -221,15 +221,30 @@ class SigningTests(unittest.TestCase):
                 self.assertIn(expected, err)
 
     def test_the_certificate_of_a_build_that_arrived_stays(self):
-        for portal, stays in ((self.portal(builds=["PROCESSING"]), True), (self.portal(builds=["VALID"]), True), (self.portal(upload="PROCESSING"), True),
-                              (self.portal(upload="FAILED"), False), (self.portal(builds=["INVALID"], upload="FAILED"), False), (self.portal(), False)):
-            with self.subTest(builds=portal.builds, upload=portal.upload):
+        for options, stays, waited in (({"builds": ["PROCESSING"]}, True, 0), ({"builds": ["VALID"]}, True, 0), ({"upload": "PROCESSING"}, True, 0),
+                                       ({"upload": "FAILED"}, False, 0), ({"builds": ["INVALID"], "upload": "FAILED"}, False, 0),
+                                       ({"upload": "AWAITING_UPLOAD"}, False, 180), ({}, False, 180)):
+            with self.subTest(**options), mock.patch.object(signing.time, "sleep") as sleep:
+                portal = self.portal(**options)
                 self.assertEqual(self.run_main(portal, "create", "--label", "1001.1")[0], 0)
-                code, _, err = self.run_main(portal, "drop", "--unless-uploaded", "A1", "1001")
+                with mock.patch.object(signing.arrived, "__defaults__", (180, 20, sleep)):
+                    code, _, err = self.run_main(portal, "drop", "--unless-uploaded", "A1", "1001")
                 self.assertEqual(code, 0)
                 self.assertEqual(len(portal.certificates), 2 if stays else 1)
                 self.assertEqual("bleiben" in err, stays)
+                self.assertEqual(sum(call.args[0] for call in sleep.call_args_list), waited)
                 shutil.rmtree(self.dir)
+
+    def test_a_build_that_shows_up_late_counts(self):
+        portal, looks = self.portal(), []
+
+        def sleep(seconds):
+            looks.append(seconds)
+            if len(looks) == 3:
+                portal.builds = ["PROCESSING"]
+        client = asc_api.Client(lambda: "TOKEN", opener=portal)
+        self.assertTrue(signing.arrived(client, "A1", "1001", sleep=sleep))
+        self.assertEqual(looks, [20, 20, 20])
 
     def test_what_could_not_be_taken_back_stays_in_the_state(self):
         portal = self.portal()

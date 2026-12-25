@@ -8,8 +8,8 @@ and an App Store profile each for the app and the widget extension, made for thi
       --keychain (macOS) also makes them usable for xcodebuild: a keychain of its own, the profiles where Xcode looks for
       them, and KB_APP_PROFILE, KB_WIDGET_PROFILE, KB_KEYCHAIN and KB_TEAM in $GITHUB_ENV.
   drop --dir DIR [--unless-uploaded APP BUILD]
-      Deletes the profiles and revokes the certificate named in DIR/state.json, and nothing else in the account. --unless-uploaded: keeps
-      them when App Store Connect has the build after all.
+      Deletes the profiles and revokes the certificate named in DIR/state.json, and nothing else in the account. --unless-uploaded, for a
+      run whose upload failed: keeps them when the build shows up in App Store Connect after all (three minutes to be sure).
   probe --dir DIR --label TEXT
       `create` and `drop` in one, on Linux: may the API key sign, and do both App IDs have the App Group? (No API call says which groups
       an App ID has, only a profile does.)
@@ -32,6 +32,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import asc_api  # noqa: E402
@@ -290,11 +291,20 @@ def make_room(client, app):
     return True
 
 
-def arrived(client, app, build):
-    """Did this build number get to Apple? Also while Apple works on it, but not when Apple refused it."""
-    if any(found["state"] in ("PROCESSING", "VALID") for found in asc_api.find_builds(client, app, build=build)):
-        return True
-    return asc_api.upload_problems(client, app, build)[0] in ("PROCESSING", "COMPLETE")
+def arrived(client, app, build, patience=180, pause=20, sleep=time.sleep):
+    """Did this build number get to Apple, although the upload seemed to fail? Also while Apple works on it, but not when Apple refused it.
+    A new build shows up after half a minute or so: „no“ takes `patience` seconds."""
+    for attempt in range(patience // pause + 1):
+        if attempt:
+            sleep(pause)
+        if any(found["state"] in ("PROCESSING", "VALID") for found in asc_api.find_builds(client, app, build=build)):
+            return True
+        state, _ = asc_api.upload_problems(client, app, build)
+        if state in ("PROCESSING", "COMPLETE"):
+            return True
+        if state == "FAILED":
+            return False
+    return False
 
 
 # ---------------------------------------------------------------- macOS
