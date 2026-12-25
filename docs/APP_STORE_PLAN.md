@@ -94,8 +94,8 @@ of `NOACCOUNTS` is left in the finished app, and the pictures of `intern` show n
 live rows by themselves. Still to hide there: the Offline-Modus card (`offlineStops` is empty then) and the live counters of
 `FeaturePrivacyView`. Sentences that name the live consent next to something else: `DataHubText.privacy`, `DataHubRestoreSheet.settingsNote`.
 
-**T7 – TestFlight works.** `.github/workflows/appstore.yml`; the first build, 1.5.0 (1003), was with the internal testers on 2026-12-25,
-twenty minutes after the start, three of them after the upload.
+**T7 – TestFlight works.** `.github/workflows/appstore.yml`. Two builds on 2026-12-25, both with the internal testers two to three minutes after
+the upload: 1.5.0 (1003), and 1.5.0 (1007) with T2 and T4 in it. A run takes twenty minutes, plus the wait for a free Mac.
 - **Start:** *Actions › App Store › Run workflow*, or
   `gh api -X POST repos/Jecuro1/KLIMATICKET-APP/actions/workflows/appstore.yml/dispatches -f ref=main -f 'inputs[variant]=intern'`.
   It builds main as it is at that moment. Do that after a compile-out has landed, so the testers see it.
@@ -116,10 +116,11 @@ twenty minutes after the start, three of them after the upload.
 - **New rule for every track: no text of an App Intent** (title, description, parameter, phrase, enum case, widget configuration) **may name a
   product of Apple** – iPhone, Siri, Apple, Mac … App Store Connect takes the upload and then refuses the build (ITMS-90626 "cannot contain
   'iphone'"). `check_integration.py` finds it in the source, `check_appstore_build.py` in the finished app.
-- **Confirmed by the first run:** the certificate request as PEM; `CODE_SIGN_STYLE=Manual` on the command line together with the packages; the
+- **Confirmed by these runs:** the certificate request as PEM; `CODE_SIGN_STYLE=Manual` on the command line together with the packages; the
   upload by `xcodebuild -exportArchive`; `testFlightInternalTestingOnly` (App Store Connect says INTERNAL_ONLY); no question about export
-  compliance; and `check_appstore_build.py` against a real archive, log and signature (0 errors).
-- **Apple's notice for that build (90725): from April 2027 uploads need the iOS 27 SDK**, so Xcode 27 (GitHub's image `xcode-27`).
+  compliance; Apple hands a processed build to the group about half a minute later; and `check_appstore_build.py` against a real archive, log
+  and signature (0 errors).
+- **Apple's notice for both (90725): from April 2027 uploads need the iOS 27 SDK**, so Xcode 27 (GitHub's image `xcode-27`).
 - **Public logs:** `scripts/appstore_env.sh` trims and masks the secrets, `appstore_signing.py` masks the name of the account holder and the
   team before anything is said, xcodebuild writes into files, and `appstore_hints.py` prints scrubbed lines with German advice.
   `check_integration.py` watches over it, and over the scripts not calling anything that submits, releases or invites.
