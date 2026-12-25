@@ -88,7 +88,7 @@ FORBIDDEN = {
 
 # Conditions whose compile-outs are still being built, and the track of docs/APP_STORE_PLAN.md that finishes them. The track deletes its
 # line in the commit that takes the last phrase out; from then on a leftover fails every check. Empty = the variant is complete.
-PENDING = {"APPSTORE": "T2", "NOLIVE": "T3", "NOACCOUNTS": "T4"}
+PENDING = {"NOLIVE": "T3"}
 
 # NOLIVE: words that would promise a live feature in a permission text.
 LIVE_WORDS = re.compile(r"ÖBB|Wecker|Radar|Abfahrt|Live-|Echtzeit|verfolg", re.I)
@@ -447,7 +447,10 @@ def check(app, conditions, version=None, build=None, signed=False, app_group=Non
             fine.append(f"{bundle.name}/{MANIFEST}: {privacy_manifest.describe(privacy_manifest.load(bundle.file(MANIFEST)))}")
     warnings += collected_data_hint(found[0], conditions)
     errors += intent_problems(found)
-    (warnings if allow_pending and "APPSTORE" in PENDING else errors).extend(asset_problems(found, conditions))
+    problems = asset_problems(found, conditions)
+    errors += problems
+    if "APPSTORE" in conditions and not problems and os.path.exists(found[0].file("Assets.car")):
+        fine.append(f"{found[0].name}/Assets.car: keine Landeswappen")
     problems = info_problems(found, conditions, version, build) + config_problems(found[0], conditions)
     errors += problems
     if not problems:

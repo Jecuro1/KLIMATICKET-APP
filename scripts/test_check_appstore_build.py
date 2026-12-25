@@ -227,15 +227,14 @@ class AppStoreBuildTests(unittest.TestCase):
 
     def test_no_landeswappen_in_a_store_build(self):
         self.write(self.app, "Assets.car", b"BOMStore\0AppIconPreview-Alpin\0")
-        self.assertEqual(self.errors(), [])
+        errors, _, fine = self.check()
+        self.assertEqual(errors, [])
+        self.assertIn("KlimaBilanz.app/Assets.car: keine Landeswappen", fine)
         self.write(self.app, "Assets.car", b"BOMStore\0Wappen/AT-7-chip\0\0Wappen/AT-7\0Wappen/AT-7\0")
         found = self.errors()
         self.assertEqual(len(found), 1, found)
         self.assertIn("2 Landeswappen (Wappen/AT-7 …)", found[0])
         self.assertIn("EXCLUDED_SOURCE_FILE_NAMES=Wappen.xcassets", found[0])
-        with mock.patch.dict(check.PENDING, {"APPSTORE": "T2"}, clear=True):   # like every leftover of a track that is not finished
-            self.assertEqual(self.errors(allow_pending=True), [])
-            self.assertEqual(self.errors(), found)
 
     # --- leftover texts ------------------------------------------------------------------------------------
 
