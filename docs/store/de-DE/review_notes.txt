@@ -1,0 +1,25 @@
+KlimaBilanz is an independent app for people who own an Austrian "KlimaTicket", a yearly public transport pass. It values every trip the user logs at the regular single fare and shows how far the pass has paid off. It is not affiliated with ÖBB, One Mobility GmbH or any transport association. The app is in German only; labels are quoted below.
+
+NO LOGIN
+There is no account and no sign-in. On the first screen tap "Los geht's", or tap "Demo ansehen" > "Beispieljahr laden" to fill the app with a sample year. To remove it: Einstellungen > Daten > "Demo-Daten entfernen". Einstellungen (Settings) opens from the round button at the top right of the tab "Übersicht".
+
+WHAT TO TRY
+1. Tab "Übersicht": how far the pass has paid off, and the expected break-even day.
+2. Tab "Fahrten", button "+": add a trip, for example "Wien Hbf" to "Salzburg Hbf". The fare comes from tables inside the app, so this works offline.
+3. Tab "Statistik": savings, months, CO2 and a yearly report as PDF.
+4. Tab "Ticket": validity and a reminder before the pass expires. The card is not a travel document and has no barcode.
+5. Widgets, Control Center buttons and Siri: "Wie viele Fahrten diesen Monat in KlimaBilanz?"
+
+NETWORK
+The app only downloads public files that are the same for everyone (new ticket prices and fare tables, hosted on GitHub) and shows Apple Maps. Trips stay on the device unless the user exports or shares them. No ads, no analytics, no tracking, no third-party SDKs.
+
+LOCATION
+- While using the app: the nearest stop when adding a trip, worked out on the device, and "Fahrt aufzeichnen" (tab "Fahrten", record button at the top right). The user starts a recording when boarding; the background mode "location" keeps it running while the screen is locked, with the system's blue indicator, until the user stops it. Then the app suggests the trip with its stops. Coordinates are kept in memory only.
+- Always, optional and off by default: "Hintergrund-Erkennung" (Einstellungen > "Fahrten erkennen") uses visits and significant location changes to suggest trips, which the user confirms or discards. The app asks for "Always" only when this is switched on, after a screen that explains it. Coarse points stay on the device for at most 36 hours.
+- Outside Austria the app finds no stops; the sample year shows the results.
+
+CALENDAR
+Optional and off by default: "Kalender-Vorschläge" in Einstellungen suggests train trips for coming events. Titles and places are read on the device, and neither stored nor sent.
+
+OTHER
+Free, no in-app purchases. Data sources and licences: Einstellungen > "Datenquellen". Privacy policy, terms and imprint: Einstellungen > "Rechtliches".

@@ -1,0 +1,32 @@
+Hat sich dein Öffi-Jahresticket schon rentiert? KlimaBilanz rechnet aus, was deine Fahrten einzeln gekostet hätten, und zeigt dir auf einen Blick, wie viel von deinem KlimaTicket schon hereingespielt ist – und ab wann du gratis fährst. Alles auf deinem iPhone, ohne Konto, ohne Werbung, ohne Tracking.
+
+DEINE BILANZ
+• Übersicht: Amortisation in Prozent, voraussichtlicher Break-even, Kilometer und gespartes CO₂. Karten, Kennzahlen und Ziele ordnest du, wie du magst.
+• Statistik: Ersparnis im Verlauf, Monate, Verkehrsmittel, Top-Strecken, Öffis im Vergleich zum Auto und ein Jahresbericht als PDF
+• „Was wäre wenn?“: Rechne durch, welches Ticket sich für dich auszahlt – auch bevor du eines kaufst
+• „Dein Jahr“: dein Rückblick zum Teilen
+• Zeitbilanz und Verspätungs-Tagebuch: wie viel Zeit du in Bahn und Bus verbringst und wie pünktlich du warst
+
+FAHRTEN ERFASSEN
+• Rund 40.000 Haltestellen in ganz Österreich, auch ohne Internet
+• Lieblingsfahrten, Hin & Retour, Zwischenhalte und Reisen mit mehreren Etappen
+• Der normale Fahrpreis kommt automatisch: bei der Bahn aus den Preistabellen der ÖBB, in Städten aus den Tarifen der Verkehrsverbünde, sonst geschätzt nach Kilometern. Trägst du selbst einen Preis ein, bleibt er.
+• Fahrt aufzeichnen: beim Einsteigen starten, beim Aussteigen beenden – danach schlägt dir die App die Fahrt mit den Haltestellen vor
+• Auf Wunsch erkennt die App Fahrten auch im Hintergrund. Das ist aus, bis du es einschaltest, und ohne dein Okay wird nichts erfasst.
+
+DEIN TICKET
+• KlimaTicket Ö (Klassik, Jugend, Senior, Spezial, Familie), die regionalen Tickets aller Bundesländer und die Jahreskarte Wien
+• Ticket-Karte mit Gültigkeit und Erinnerung, bevor dein Ticket abläuft. Die Karte ist kein Fahrschein.
+
+IM ALLTAG
+• Widgets für Home-Bildschirm, Sperrbildschirm und StandBy, dazu Schnellerfassung im Kontrollzentrum
+• Siri und Kurzbefehle: „Wie viele Fahrten diesen Monat in KlimaBilanz?“
+• Akzentfarben und App-Symbole zur Auswahl
+
+DEINE DATEN
+• Deine Fahrten und dein Standort bleiben auf deinem iPhone.
+• Export als Tabelle, Kalenderdatei und PDF, dazu täglich eine Sicherung in der App „Dateien“ – so kommen deine Daten auch auf ein neues iPhone.
+
+GUT ZU WISSEN
+KlimaBilanz ist ein unabhängiges Projekt und keine offizielle App. Es besteht keine Verbindung zur Republik Österreich, zur One Mobility GmbH, zur One Mobility Ticketing GmbH, zur ÖBB oder zu den Verkehrsverbünden. „KlimaTicket“ und „ÖBB“ sind Marken der jeweiligen Inhaber:innen. Tickets kannst du in der App nicht kaufen. Alle Preise und Berechnungen ohne Gewähr – maßgeblich sind die offiziellen Tarife.
+Woher die Daten kommen und unter welchen Lizenzen, steht in der App unter Einstellungen › Datenquellen.
