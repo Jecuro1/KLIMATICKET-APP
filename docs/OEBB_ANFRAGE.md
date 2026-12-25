@@ -118,6 +118,8 @@ Diese Sätze sind Zusagen oder Tatsachen. Sie müssen an dem Tag stimmen, an dem
 - [ ] die Zahl der Testpersonen. Wichtig: Fertige Testversionen stehen auch öffentlich auf GitHub. Weißt du nicht, wer sie geladen hat,
       schreib „von mir, Bekannten und möglicherweise weiteren Personen, die sie auf GitHub gefunden haben“.
 - [ ] „In der Version für den App Store sind diese Abfragen nicht enthalten, und dabei bleibt es, solange Sie nicht zustimmen.“
+- [ ] „Ich betreibe keinen Server, der Daten der ÖBB sammelt, speichert oder weitergibt.“ Gibt es das Konto mit Cloud-Sicherung schon, frag
+      vorher deinen Helfer: Bei einer Fahrt kann ein Preis oder eine Verspätung stehen, die von der ÖBB kam. Dann braucht der Satz einen Zusatz.
 - [ ] „Dann schalte ich die Abfragen ab und nehme die Tabelle heraus.“ Lass den Satz nur stehen, wenn du es auch so machen würdest.
       Ohne die Tabelle schätzt die App den Preis nach Kilometern.
 

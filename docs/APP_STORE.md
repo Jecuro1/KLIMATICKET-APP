@@ -21,6 +21,12 @@ aufhören und an einem anderen Tag weitermachen.
 
 Stand: 25. Dezember 2026
 
+**Konto und Cloud-Sicherung kommen noch dazu.** So hast du es entschieden, dein Helfer baut gerade daran. Für dich heißt das:
+
+- **Schritt 1 bis 4 kannst du jetzt schon machen.** Davon musst du später nichts wiederholen.
+- **Mit Schritt 5 bis 8 wartest du,** bis dein Helfer sagt, dass alles fertig ist. Bis dahin ändern sich noch die Texte, die Bilder und die Antworten
+  zum Datenschutz.
+
 | | Was | Zeit für dich | Stand |
 |---|---|---|---|
 | | Entwicklerkonto, App-Eintrag, Schlüssel, Testgruppe | – | **erledigt** |
@@ -28,8 +34,8 @@ Stand: 25. Dezember 2026
 | 2 | [Webseite online stellen](#2-webseite-online-stellen) | 5 Minuten | nach Schritt 1 |
 | 3 | [Testversion auf dein iPhone holen](#3-testversion-auf-dein-iphone-holen) | 2 Minuten, dann warten | geht jederzeit |
 | 4 | [Offene Fragen klären](#4-offene-fragen-klären) | kann Wochen dauern | offen, **vor dem Einreichen nötig** |
-| 5 | [App-Store-Version bauen](#5-app-store-version-bauen) | 2 Minuten, dann warten | **noch nicht möglich:** Dein Helfer nimmt gerade die Live-Funktionen heraus. Er sagt dir, wann es geht |
-| 6 | [Seite im App Store ausfüllen](#6-seite-im-app-store-ausfüllen) | 45 Minuten | nach Schritt 2 |
+| 5 | [App-Store-Version bauen](#5-app-store-version-bauen) | 2 Minuten, dann warten | **warte noch** (siehe oben) |
+| 6 | [Seite im App Store ausfüllen](#6-seite-im-app-store-ausfüllen) | 45 Minuten | **warte noch** (siehe oben) |
 | 7 | [Bilder hochladen](#7-bilder-hochladen) | 15 Minuten | nach Schritt 5 und 6 |
 | 8 | [Einreichen](#8-einreichen) | 2 Minuten | nur du |
 | 9 | [Warten und veröffentlichen](#9-warten-und-veröffentlichen) | 1 Minute | nur du |
@@ -41,7 +47,7 @@ Stand: 25. Dezember 2026
 | Für wen | nur für dich, über TestFlight | für alle, über den App Store | für AltStore und SideStore |
 | Fahrten, Statistik, Ticket, Widgets, Siri | ja | ja | ja |
 | Fahrplan, Verspätungen, Zug-Radar, Aussteige-Wecker | ja | nein, dafür fehlt die Erlaubnis der ÖBB | ja |
-| Konto | nein | nein | nur mit eigenem Server |
+| Konto und Cloud-Sicherung (freiwillig) | kommt noch | kommt noch | kommt noch |
 | Logos und Wappen | nein | nein | ja |
 | Prüft Apple sie? | nein | ja | nein |
 
@@ -181,7 +187,8 @@ Lohnt sich dein Öffi-Ticket?
 
 ### 6b. Datenschutz
 
-Das gilt nur für die App-Store-Version ohne Live-Daten und ohne Konto. Kommt später etwas davon dazu, müssen diese Antworten neu gemacht werden.
+**Noch nicht ausfüllen, solange das Konto fehlt:** Diese Antworten gelten nur für eine App ohne Live-Daten und ohne Konto. Mit Konto sind es andere, dein
+Helfer schreibt sie dann hierher.
 
 1. Tippe links auf **App-Datenschutz** *(App Privacy)*.
 2. Tippe bei „Datenschutzrichtlinie“ *(Privacy Policy)* auf **Bearbeiten** *(Edit)*.
@@ -328,9 +335,9 @@ Die Bilder macht GitHub mit erfundenen Beispieldaten, von deinen Fahrten ist nic
 
 1. Öffne <https://github.com/Jecuro1/KLIMATICKET-APP/actions/workflows/store-check.yml>.
 2. Tippe auf **Run workflow**. Ein kleines Fenster geht auf.
-3. Im oberen Feld steht schon „store“. In das untere Feld schreibst du ebenfalls `store`.
+3. Ein Feld ist leer. Schreib dort `store` hinein. Alles andere bleibt, wie es ist.
 4. Tippe auf den grünen Knopf **Run workflow**.
-5. Warte eine halbe Stunde.
+5. Warte eine halbe Stunde, manchmal länger.
    Du siehst „App-Store-Variante prüfen“ mit einem grünen Häkchen.
 6. Tippe auf diese Zeile und wisch ganz nach unten zu „Artifacts“.
 7. Tippe auf **app-store-bilder** und dann auf **Laden**.

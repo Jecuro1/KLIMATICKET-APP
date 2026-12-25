@@ -185,8 +185,20 @@ the upload: 1.5.0 (1003), and 1.5.0 (1007) with T2 and T4 in it. A run takes twe
 - **Pictures:** App Store Connect wants 1206 × 2622 (or 1179 × 2556) and takes 1320 × 2868 for the large phones; an app for iPhone only needs
   nothing for iPad. `scripts/store_screenshots.sh` takes both sizes of the variant `store`, as JPEG, with a check of the size:
   `gh api -X POST repos/Jecuro1/KLIMATICKET-APP/actions/workflows/store-check.yml/dispatches -f ref=main -f 'inputs[variant]=store' -f 'inputs[screens]=store'`
-  → artifact `app-store-bilder`. **Only once T3 is on main,** and somebody has to look at every picture: before that they show live features.
-- **When T3 is on main,** read these again beside the app: `docs/store/de-DE/`, `site/datenschutz/`, `site/support/`, the paths in the review notes.
+  (without a free ARM Mac also `-f 'inputs[runner]=macos-26-intel'`) → artifact `app-store-bilder`. Somebody has to look at every picture.
+- **With T3 on main** all of it was compared with the variant `store` again (texts, pages, paths in the review notes, scenes of the pictures);
+  nothing had to change. The tests now look at what this variant compiles, not at the whole source: `check_integration.variant_source(src, conditions)`.
+
+**What T6 and T8 wrote that ends with the accounts** (owner decision at the top; no test insists on any of it):
+- **Pages:** `site/index.html` („Alles bleibt auf deinem iPhone, ohne Konto.“); in `site/datenschutz/` „Kurz gesagt“, §§ 2, 4 („nur für zwei Dinge“), 6 and 7 („kann
+  ich weder ansehen noch löschen“), and the new recipients. `LegalLinks` shows this page only with NOLIVE *and* NOACCOUNTS, every other variant gets
+  `datenschutz/testversion/`: first the page, then the condition.
+- **In the app:** `Copy.privacyData` has a text with accounts, but it names Cloudflare.
+- **Store page:** the first paragraph and „DEINE DATEN“ of the description, the promotional text, „NO LOGIN“ and „NETWORK“ of the review notes. App Review then
+  wants a way in (Guideline 2.1): a demo account, or the sentence that everything but the sync works without one.
+- **docs/APP_STORE.md:** the note under „Wo du gerade stehst“, 6b (the answer „keine Daten“ would be false), 6e point 3 („Anmeldung erforderlich“).
+- **docs/OEBB_ANFRAGE.md:** „Ich betreibe keinen Server, der Daten der ÖBB … speichert“, as soon as a trip in the cloud carries a price or a delay from there.
+- **Pictures:** take them again when the Übersicht shows the state of the cloud.
 
 **T10 – docs.** `docs/APP_STORE.md` is the owner's way from the contact details to the release, one tap per line; what a helper needs stands at its
 end. `docs/OEBB_ANFRAGE.md` is a draft request to ÖBB; it says that the test version uses the interfaces without permission, and nobody but the
