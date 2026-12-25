@@ -198,6 +198,17 @@ class ContentTests(unittest.TestCase):
             self.assertNotIn("URLSession.shared", code, source)
             self.assertIn("httpCookieStorage = nil", code, source)
 
+    def test_the_photo_of_the_ticket(self):
+        """A picture with the holder's name on it: kept in the store, left out of the app's own backups, chosen in Apple's picker."""
+        self.assertIn("var photoData: Data?", read("Shared", "Models.swift"))
+        self.assertIn(".photosPicker(", read("App", "Sources", "Features", "Ticket", "TicketView.swift"))
+        self.assertIn("ein Foto deines Tickets", self.policy)
+        self.assertIn("Von deinen Fotos sieht die App nur das eine, das du auswählst.", self.policy)
+        for name in ("Backup.swift", "Backup+V3.swift"):
+            self.assertNotIn("photoData", read("App", "Sources", "Data", name))
+        self.assertIn("Das Foto deines Tickets ist nicht darin.", self.policy)
+        self.assertIn("Nur das Foto deines Tickets und die Adresse für Briefe sind nicht dabei", text_of(read("site", "support", "index.html")))
+
     def test_every_recipient_of_the_store_variant_is_named(self):
         """The app itself names them in Funktionen › Datenschutz-Überblick; the live services belong to the other page."""
         build = read("Packages", "KlimaCore", "Sources", "KlimaCore", "FeatureGate", "FeatureRegistry.swift")
