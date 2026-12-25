@@ -60,9 +60,13 @@ jobs:
       - uses: actions/checkout@v5
       - name: Swift version
         run: swift --version
+      # A failure names its assertions first: the end of the log only says how many there were.
       - name: Test KlimaCore
         shell: bash
-        run: swift test --package-path Packages/KlimaCore --no-parallel 2>&1 | tail -60
+        run: |
+          swift test --package-path Packages/KlimaCore --no-parallel > /tmp/core.log 2>&1 \
+            || { grep -E "error:" /tmp/core.log | sort -u | head -60; tail -40 /tmp/core.log; exit 1; }
+          tail -12 /tmp/core.log
       - name: Test KlimaCloud
         shell: bash
         run: |
@@ -164,7 +168,9 @@ jobs:
       - name: KlimaCore tests (macOS)
         shell: bash
         run: |
-          swift test --package-path Packages/KlimaCore 2>&1 | tail -25
+          swift test --package-path Packages/KlimaCore > /tmp/core.log 2>&1 \
+            || { grep -E "error:" /tmp/core.log | sort -u | head -60; tail -40 /tmp/core.log; exit 1; }
+          tail -12 /tmp/core.log
           if [ -f Packages/KlimaCloud/Package.swift ]; then
             swift test --package-path Packages/KlimaCloud 2>&1 | tail -25
           fi
