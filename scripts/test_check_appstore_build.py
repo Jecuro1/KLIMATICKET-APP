@@ -251,6 +251,26 @@ class AppStoreBuildTests(unittest.TestCase):
         self.assertIn("2 Landeswappen (Wappen/AT-7 …)", found[0])
         self.assertIn("EXCLUDED_SOURCE_FILE_NAMES=Wappen.xcassets", found[0])
 
+    def test_the_log_says_whether_live_addresses_are_still_linked(self):
+        none = "Live-Dienste: keine ihrer Adressen steht im Programm"
+        self.assertIn(none, self.check()[2])
+        self.write(self.app, "KlimaBilanz", macho([("__TEXT", "__cstring", b"https://fahrplan.oebb.at/gate\0https://anachb.vor.at/hamm/gate\0")]))
+        errors, warnings, fine = self.check()
+        self.assertEqual((errors, warnings), ([], []), "KlimaCore is linked in every variant")
+        self.assertNotIn(none, fine)
+        self.assertTrue(any("im Programm stehen noch fahrplan.oebb.at, anachb.vor.at (" in line for line in fine), fine)
+        self.assertFalse(any(line.startswith("Live-Dienste") for line in self.check("APPSTORE NOACCOUNTS")[2]), "intern has live data")
+
+    def test_no_sound_of_the_wecker_without_live_data(self):
+        self.write(self.app, "hinweis.wav", b"RIFF")
+        self.assertEqual(self.errors(), [])
+        for name in ("exitalarm-glocke.wav", "exitalarm-sanft.wav"):
+            self.write(self.app, name, b"RIFF")
+        found = self.errors()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("2 Töne des Aussteige-Weckers (exitalarm-glocke.wav …)", found[0])
+        self.assertEqual(self.errors("APPSTORE NOACCOUNTS"), [], "the internal variant has the Wecker")
+
     # --- leftover texts ------------------------------------------------------------------------------------
 
     def binary(self, *sections, folder=None, **options):

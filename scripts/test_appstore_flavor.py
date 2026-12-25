@@ -1,6 +1,7 @@
 """Unit tests for scripts/appstore_flavor.py and the `--define` option of the type-check harness (CI: python3 -m unittest discover -s
 scripts -p 'test_*.py')."""
 import contextlib
+import fnmatch
 import importlib.util
 import io
 import os
@@ -62,8 +63,10 @@ class FlavorTests(unittest.TestCase):
     def test_build_settings_are_one_per_line(self):
         self.assertEqual(output_of("store", "--build-settings"),
                          ["KB_FLAVOR_CONDITIONS=APPSTORE NOLIVE NOACCOUNTS", "KB_NATIVE_APPLE_SIGNIN=NO", "TARGETED_DEVICE_FAMILY=1",
-                          "EXCLUDED_SOURCE_FILE_NAMES=Wappen.xcassets"])
+                          "EXCLUDED_SOURCE_FILE_NAMES=Wappen.xcassets exitalarm-*.wav"])
         self.assertIn("KB_NATIVE_APPLE_SIGNIN=YES", output_of("store", "--accounts", "true", "--build-settings"))
+        self.assertIn("EXCLUDED_SOURCE_FILE_NAMES=Wappen.xcassets", output_of("intern", "--build-settings"), "intern has the Aussteige-Wecker")
+        self.assertNotIn("EXCLUDED_SOURCE_FILE_NAMES", flavor.build_settings(()), "the sideload build has everything")
 
     def test_the_wappen_are_a_catalog_of_their_own(self):
         """A store build leaves that catalog out by name: nothing else may be in it, and no Wappen anywhere else."""
@@ -74,6 +77,12 @@ class FlavorTests(unittest.TestCase):
         for base, folders, _ in os.walk(resources):
             if not base.startswith(catalog):
                 self.assertFalse([name for name in folders if re.match(r"(Wappen|AT-\d)\b(?!\.xcassets)", name)], base)
+
+    def test_the_alarm_sounds_are_only_the_ones_of_the_wecker(self):
+        """The pattern takes the sounds of docs/EXIT_ALARM.md out and nothing else."""
+        names = [name for _, _, files in os.walk(os.path.join(ROOT, "App", "Resources")) for name in files]
+        self.assertEqual(sorted(fnmatch.filter(names, flavor.ALARM_SOUNDS)), [name for name in sorted(names) if name.endswith(".wav")])
+        self.assertEqual(len(fnmatch.filter(names, flavor.ALARM_SOUNDS)), 3)
 
     def test_project_yml_knows_every_setting(self):
         with open(os.path.join(ROOT, "project.yml"), encoding="utf-8") as f:

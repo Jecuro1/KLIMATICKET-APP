@@ -14,11 +14,13 @@ What it checks, in the app and in every extension inside it:
   · Info.plist: what the conditions rule out (scripts/appstore_plist.py), iPhone only, one version for app and extension
   · AppConfig.json: no address of a service the variant does not have; the address of the legal pages and of the support is there
   · App Intents (Shortcuts, widgets): no text names a product of Apple – App Store Connect refuses the build for it (ITMS-90626)
-  · Assets.car: no Landeswappen (App/Resources/Wappen.xcassets, left out by scripts/appstore_flavor.py --build-settings)
+  · Assets.car: no Landeswappen (App/Resources/Wappen.xcassets, left out by scripts/appstore_flavor.py --build-settings), and without live
+    data no sound of the Aussteige-Wecker
   · leftover texts: a phrase per feature that the conditions compile out, searched in the data of the binaries and in the text files of
     the bundle (App Intents titles and phrases). The code would be switched off, but still in the app: App Review Guideline 2.5.19
 The upload workflow runs it without --allow-pending. Nothing here prints entitlement values: they carry the Team ID, and the logs are public."""
 import argparse
+import fnmatch
 import json
 import os
 import plistlib
@@ -73,6 +75,19 @@ FORBIDDEN = {
         ("Öffnet KlimaBilanz beim Zug-Radar", "Kontrollzentrum „Zug-Radar“"),
         # iOS ends an app that registers a task id missing in Info.plist, and NOLIVE takes it out there.
         ("com.knitelarlberg.klimabilanz.follow-refresh", "Hintergrundlauf von „Live verfolgen“"),
+        # The screens and services themselves: the name of a type is in the app as long as anything of the type is.
+        ("LiveDataService", "Abfragen bei ÖBB und VAO"),
+        ("PlannerRootView", "Tab „Fahrplan“"),
+        ("StopDeparturesSection", "Abfahrten einer Haltestelle"),
+        ("RadarView", "Zug-Radar"),
+        ("FollowActivityAttributes", "Live verfolgen"),
+        ("ConnectionGuardService", "Anschluss-Wächter"),
+        ("ExitAlarmService", "Aussteige-Wecker"),
+        ("CommuteNextIntent", "Kurzbefehl „Nächste Pendelfahrt“"),
+        ("NextConnectionWidget", "Widget „Nächste Verbindung“"),
+        ("DeparturesWidget", "Widget „Abfahrten“"),
+        ("DisruptionsWidget", "Widget „Störungen“"),
+        ("LiveFollowControl", "Kontrollzentrum „Live verfolgen“"),
     ],
     "NOACCOUNTS": [
         ("Mit Google anmelden", "Anmeldung"),
@@ -90,7 +105,11 @@ FORBIDDEN = {
 
 # Conditions whose compile-outs are still being built, and the track of docs/APP_STORE_PLAN.md that finishes them. The track deletes its
 # line in the commit that takes the last phrase out; from then on a leftover fails every check. Empty = the variant is complete.
-PENDING = {"NOLIVE": "T3"}
+PENDING = {}
+
+# NOLIVE: the package KlimaCore knows no conditions, so its client for these services stays linked (docs/APP_STORE_PLAN.md §5). Nothing in
+# App/ or Widgets/ creates it there. Not an error: the log says whether the addresses are still in the program.
+LIVE_HOSTS = ("fahrplan.oebb.at", "shop.oebbtickets.at", "anachb.vor.at")
 
 # NOLIVE: words that would promise a live feature in a permission text.
 LIVE_WORDS = re.compile(r"ÖBB|Wecker|Radar|Abfahrt|Live-|Echtzeit|verfolg", re.I)
@@ -342,6 +361,30 @@ def asset_problems(found, conditions):
     return problems
 
 
+def sound_problems(found, conditions):
+    """Without live data there is no Aussteige-Wecker: its sounds would lie in the app unused."""
+    if "NOLIVE" not in conditions:
+        return []
+    problems = []
+    for bundle in found:
+        names = sorted(fnmatch.filter(os.listdir(bundle.path), appstore_flavor.ALARM_SOUNDS))
+        if names:
+            problems.append(f"{bundle.name}: enthält noch {len(names)} Töne des Aussteige-Weckers ({names[0]} …) – xcodebuild braucht "
+                            f"EXCLUDED_SOURCE_FILE_NAMES mit {appstore_flavor.ALARM_SOUNDS} (scripts/appstore_flavor.py --build-settings)")
+    return problems
+
+
+def live_addresses(found, conditions):
+    """One line for the log about LIVE_HOSTS in a build without live data."""
+    if "NOLIVE" not in conditions:
+        return []
+    hosts = [host for host in LIVE_HOSTS
+             if any(occurrences(host, parts, separator)[0] for bundle in found for _, parts, separator in sources(bundle))]
+    if not hosts:
+        return ["Live-Dienste: keine ihrer Adressen steht im Programm"]
+    return [f"Live-Dienste: im Programm stehen noch {', '.join(hosts)} (unbenutzter Teil von KlimaCore, docs/APP_STORE_PLAN.md §5)"]
+
+
 def readable(path):
     """A text file as UTF-8; JSON without its \\u and \\/ escapes, so a phrase is found the way it is written in the source."""
     with open(path, "rb") as f:
@@ -471,6 +514,8 @@ def check(app, conditions, version=None, build=None, signed=False, app_group=Non
     errors += problems
     if "APPSTORE" in conditions and not problems and os.path.exists(found[0].file("Assets.car")):
         fine.append(f"{found[0].name}/Assets.car: keine Landeswappen")
+    errors += sound_problems(found, conditions)
+    fine += live_addresses(found, conditions)
     problems = info_problems(found, conditions, version, build) + config_problems(found[0], conditions)
     errors += problems
     if not problems:
