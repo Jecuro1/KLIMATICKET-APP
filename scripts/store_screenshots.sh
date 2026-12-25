@@ -56,7 +56,7 @@ shoot() {   # <folder> <simulator> <width> <height>
     until picture "$udid" build/store-shot.png; do
       tries=$((tries + 1))
       if [ "$tries" -gt 4 ]; then
-        echo "::error title=Leeres Bild::$folder/$(basename "$file"): die App zeigt die Ansicht „$scene“ nicht an"
+        echo "::error title=Leeres Bild::$folder/$(basename "$file"): die App zeigt die Ansicht „${scene}“ nicht an"
         exit 1
       fi
       sleep "${EMPTY_DELAY:-20}"
