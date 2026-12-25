@@ -289,7 +289,7 @@ final class FeatureGateTests: XCTestCase {
         XCTAssertEqual(table.map(\.recipient), FeaturePrivacy.remoteOrder)
         XCTAssertFalse(table.contains { $0.recipient == .device })
         for entry in table { XCTAssertFalse(entry.items.isEmpty, "\(entry.recipient) receives nothing") }
-        let flows = FeatureRegistry.all.flatMap(\.dataFlows).filter(\.recipient.isRemote).count + FeatureService.allCases.count
+        let flows = FeatureRegistry.all.flatMap(\.dataFlows).filter(\.recipient.isRemote).count + FeatureBuild.full.services.count
         XCTAssertEqual(table.flatMap(\.items).count, flows)
         let ids = table.flatMap(\.items).map(\.id)
         XCTAssertEqual(ids.count, Set(ids).count)

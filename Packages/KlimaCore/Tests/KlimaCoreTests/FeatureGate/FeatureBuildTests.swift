@@ -20,7 +20,7 @@ final class FeatureBuildTests: XCTestCase {
 
     func testTheFullBuildIsTheRegistry() {
         XCTAssertEqual(FeatureBuild.full.features, FeatureRegistry.all)
-        XCTAssertEqual(FeatureBuild.full.services, FeatureService.allCases)
+        XCTAssertEqual(FeatureBuild.full.services, FeatureService.allCases.filter { $0 != .maps }, "the radar's line names Apple Karten")
         XCTAssertEqual(FeatureContext().build, .full)
         for group in FeatureGroup.allCases {
             XCTAssertEqual(FeatureBuild.full.features(in: group), FeatureRegistry.features(in: group))
@@ -102,14 +102,43 @@ final class FeatureBuildTests: XCTestCase {
         }
         XCTAssertTrue(build.features(in: .liveData).isEmpty)
         XCTAssertTrue(build.features(in: .mapRadar).isEmpty)
-        // The detection stays, without the line about the ÖBB; the radar was the only one to name Apple Karten.
+        XCTAssertEqual(build.features.count, 12, "what the App Store build lists (docs/FUNCTIONS_HUB.md §15)")
+        // The detection and the Pendel-Modus stay, without the line about the ÖBB.
         let detection = build.features.first { $0.id == .tripDetection }
         XCTAssertEqual(detection?.dataFlows.map(\.recipient), [.device])
-        XCTAssertEqual(FeaturePrivacy.recipients(in: build).map(\.recipient), [.github])
+        let commute = build.features.first { $0.id == .commute }
+        XCTAssertEqual(commute?.dataFlows, [.local()])
+        XCTAssertEqual(commute?.line, "Deine nächste Pendelfahrt in der Übersicht", "no trains to list")
+        // The radar was the only one to name Apple Karten; the maps are still there.
+        let recipients = FeaturePrivacy.recipients(in: build)
+        XCTAssertEqual(recipients.map(\.recipient), [.github, .appleMaps])
+        XCTAssertEqual(recipients.map { $0.items.map(\.title) }, [["Tarife"], ["Karten"]])
+        XCTAssertEqual(recipients.last?.items.first?.flow,
+                       FeatureID.radar.descriptor.dataFlows.first { $0.recipient == .appleMaps }, "the same words as the radar's")
         XCTAssertTrue(FeaturePrivacy.offlineStops(in: build).isEmpty, "there is nothing for an Offline-Modus to stop")
         XCTAssertTrue(FeatureGate.hiddenNotes(settings: FeatureSettings(offlineMode: true), context: context(build)).isEmpty)
         XCTAssertEqual(FeaturePrivacy.githubState(autoCheck: true, offlineMode: false, liveConsent: true, in: build).text,
                        "Tarife automatisch, höchstens alle paar Stunden")
+    }
+
+    /// Nothing the hub shows in that build speaks of what it does not have.
+    func testWithoutLiveDataNoTextSpeaksOfIt() {
+        let build = intern.union(noLive)
+        var texts = build.features.flatMap { [$0.title, $0.line, $0.offEffect, $0.place ?? "", $0.hiddenEntry ?? ""] + $0.dataFlows.flatMap { [$0.sends, $0.when] } }
+        texts += FeaturePrivacy.recipients(in: build).flatMap { [$0.recipient.title] + $0.items.flatMap { [$0.title, $0.flow.sends, $0.flow.when] } }
+        for id in build.features.map(\.id) {
+            for on in [true, false] {
+                let ctx = context(build, [id: on])
+                texts.append(FeatureGate.statusLine(id, settings: FeatureSettings(offlineMode: true), context: ctx))
+                texts.append(FeatureGate.explain(id, settings: FeatureSettings(offlineMode: true), context: ctx) ?? "")
+            }
+        }
+        XCTAssertFalse(texts.isEmpty)
+        for text in texts {
+            for word in ["Live", "live", "ÖBB", "VAO", "Fahrplan", "Radar", "Echtzeit", "Verspätung", "Störung", "Züge", "Offline-Modus", "verfolg", "Wecker"] {
+                XCTAssertFalse(text.contains(word), "„\(word)“ in: \(text)")
+            }
+        }
     }
 
     func testAFeatureThatOnlySentToAMissingRecipientSendsNothing() {

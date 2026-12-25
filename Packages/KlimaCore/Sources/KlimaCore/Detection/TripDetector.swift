@@ -125,7 +125,10 @@ public struct DetectionRejection: Hashable, Sendable {
     }
 
     /// One German sentence for the log, without coordinates.
-    public var text: String {
+    public var text: String { text(usesTimetable: true) }
+
+    /// MARK: appstore – `usesTimetable`: false in a build that never asks a timetable; no reason speaks of one there.
+    public func text(usesTimetable: Bool) -> String {
         switch reason {
         case .tooShort(let km): "Luftlinie nur \(Format1.km(km)) km (ab 5 km)"
         case .noStationAtStart(let km): "Start ohne Haltestelle in 500 m\(Self.nearest(km))"
@@ -136,7 +139,9 @@ public struct DetectionRejection: Hashable, Sendable {
         case .tooFast(let kmh): "Mit \(Int(kmh.rounded())) km/h zu schnell für den Boden"
         case .tooLong(let h): "Dauer \(Format1.km(h)) Stunden – zu lang für eine Fahrt"
         case .winding: "Weg verläuft hin und her, keine Fahrt von A nach B"
-        case .tooUncertain: "Zu unsicher (Haltestellen nicht direkt am Bahnhof, Auto möglich oder kein passender Fahrplan)"
+        case .tooUncertain:
+            usesTimetable ? "Zu unsicher (Haltestellen nicht direkt am Bahnhof, Auto möglich oder kein passender Fahrplan)"
+                : "Zu unsicher (Haltestellen nicht direkt am Bahnhof oder Auto möglich)"
         }
     }
 

@@ -56,10 +56,10 @@ public struct DetectionLogEntry: Codable, Hashable, Sendable, Identifiable {
                                  key: "p|\(c.from.station.id)|\(c.to.station.id)|\(Int(c.departure.timeIntervalSince1970 / 300))")
     }
 
-    public static func rejected(_ r: DetectionRejection, at now: Date) -> DetectionLogEntry {
+    public static func rejected(_ r: DetectionRejection, usesTimetable: Bool = true, at now: Date) -> DetectionLogEntry {
         var title = route(r.fromName ?? "ohne Haltestelle", r.toName ?? "ohne Haltestelle")
         if r.fromName == nil && r.toName == nil { title = "Ortswechsel ohne Haltestellen" }
-        var detail = r.text
+        var detail = r.text(usesTimetable: usesTimetable)
         if let speed = r.averageSpeedKmh, r.straightKm >= 1, !detail.contains("km/h") {
             // The text of "zu kurz" already names the distance.
             if case .tooShort = r.reason { detail += " · Ø \(Int(speed.rounded())) km/h" } else {
@@ -119,8 +119,8 @@ public struct DetectionLog: Codable, Hashable, Sendable {
     public mutating func removeAll() { entries = [] }
 
     /// What one detector run adds to the log.
-    public mutating func record(_ outcome: DetectionOutcome, duplicates: [DetectedCandidate] = [], at now: Date) {
-        for rejection in outcome.rejections { add(.rejected(rejection, at: now), now: now) }
+    public mutating func record(_ outcome: DetectionOutcome, duplicates: [DetectedCandidate] = [], usesTimetable: Bool = true, at now: Date) {
+        for rejection in outcome.rejections { add(.rejected(rejection, usesTimetable: usesTimetable, at: now), now: now) }
         for candidate in duplicates { add(.duplicate(candidate, at: now), now: now) }
     }
 

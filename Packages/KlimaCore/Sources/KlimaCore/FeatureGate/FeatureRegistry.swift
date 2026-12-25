@@ -186,6 +186,11 @@ public enum FeatureRegistry {
 
     // MARK: Copy
 
+    /// MARK: appstore – the line of a feature that stays in a build without the timetable, where its usual one speaks of it.
+    static func lineWithoutTimetable(_ id: FeatureID) -> String? {
+        id == .commute ? "Deine nächste Pendelfahrt in der Übersicht" : nil
+    }
+
     private static let liveAsk = "nur mit deiner Zustimmung zu Live-Daten"
 
     // swiftlint:disable:next function_body_length

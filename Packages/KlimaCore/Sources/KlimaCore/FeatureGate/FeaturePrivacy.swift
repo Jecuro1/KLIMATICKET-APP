@@ -1,13 +1,16 @@
 import Foundation
 
 // MARK: funktionen – Funktionen › Datenschutz (docs/FUNCTIONS_HUB.md §5): who receives what, when – from the registry's data flows
-// plus the four services that are no hub feature (Konto & Sync, Update-Prüfung, Tarife, Live-Konfiguration). Request counters exist
+// plus the services that are no hub feature (Konto & Sync, Update-Prüfung, Tarife, Live-Konfiguration …). Request counters exist
 // for the three live providers only; they are in memory, start at zero at every launch and never hold a request's content.
 
 /// A service of the app that sends data but is no switch of the hub.
 public enum FeatureService: String, CaseIterable, Sendable, Hashable, Identifiable {
     // MARK: review-funktionen – serverConfig: `/v1/config` goes out at every launch, with or without an account
     case accountSync, serverConfig, updateCheck, tariffs, liveConfig
+    /// MARK: appstore – the map pictures of the Österreich-Karte, a trip and a stop. Listed on its own only in a build without the
+    /// Zug-Radar, whose line names Apple Karten otherwise (`FeatureBuild.contains(service:)`).
+    case maps
 
     public var id: String { rawValue }
 
@@ -18,6 +21,7 @@ public enum FeatureService: String, CaseIterable, Sendable, Hashable, Identifiab
         case .updateCheck: "Update-Prüfung"
         case .tariffs: "Tarife"
         case .liveConfig: "Live-Konfiguration"
+        case .maps: "Karten"
         }
     }
 
@@ -42,6 +46,8 @@ public enum FeatureService: String, CaseIterable, Sendable, Hashable, Identifiab
         case .liveConfig:
             FeatureDataFlow(.github, sends: "nichts Persönliches – nur der Abruf der Fernabschaltung",
                             when: "höchstens alle 12 Stunden, nur mit deiner Zustimmung zu Live-Daten")
+        case .maps:
+            FeatureDataFlow(.appleMaps, sends: "der Kartenausschnitt, den du ansiehst", when: "solange eine Karte zu sehen ist")
         }
     }
 
@@ -49,7 +55,7 @@ public enum FeatureService: String, CaseIterable, Sendable, Hashable, Identifiab
     public var stoppedByOfflineMode: Bool {
         switch self {
         case .updateCheck, .liveConfig: true
-        case .accountSync, .serverConfig, .tariffs: false
+        case .accountSync, .serverConfig, .tariffs, .maps: false
         }
     }
 }

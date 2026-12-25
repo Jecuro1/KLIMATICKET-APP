@@ -30,10 +30,11 @@ public struct FeatureBuild: Equatable, Sendable {
     public func contains(_ id: FeatureID) -> Bool { !missingFeatures.contains(id) }
 
     public func contains(service: FeatureService) -> Bool {
-        !missingServices.contains(service) && !missingRecipients.contains(service.flow.recipient)
+        if service == .maps && contains(.radar) { return false }   // the radar's own line names Apple Karten
+        return !missingServices.contains(service) && !missingRecipients.contains(service.flow.recipient)
     }
 
-    /// The features of this build in registry order, each with the data flows it has here.
+    /// The features of this build in registry order, each with the text and the data flows it has here.
     public var features: [FeatureDescriptor] {
         FeatureRegistry.all.filter { contains($0.id) }.map { $0.limited(to: self) }
     }
@@ -44,10 +45,12 @@ public struct FeatureBuild: Equatable, Sendable {
 }
 
 extension FeatureDescriptor {
-    /// The same feature without the lines about recipients the build does not have. One that only sent there sends nothing.
+    /// The same feature without the lines about recipients the build does not have – one that only sent there sends nothing – and
+    /// without speaking of a timetable that is not there.
     func limited(to build: FeatureBuild) -> FeatureDescriptor {
         let flows = dataFlows.filter { !build.missingRecipients.contains($0.recipient) }
-        guard flows.count < dataFlows.count else { return self }
+        let line = build.contains(.liveTimetable) ? self.line : (FeatureRegistry.lineWithoutTimetable(id) ?? self.line)
+        guard flows.count < dataFlows.count || line != self.line else { return self }
         return FeatureDescriptor(id: id, title: title, line: line, group: group, storage: storage, control: control, dependencies: dependencies,
                                  usesLiveData: usesLiveData, offEffect: offEffect, hiddenEntry: hiddenEntry,
                                  dataFlows: flows.isEmpty ? [.local()] : flows)

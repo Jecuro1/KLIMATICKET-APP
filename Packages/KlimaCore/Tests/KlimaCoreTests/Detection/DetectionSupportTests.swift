@@ -299,6 +299,28 @@ final class DetectionSupportTests: XCTestCase {
         XCTAssertEqual(DetectionRejection(reason: .tooShort(km: 3.3), departure: .distantPast, arrival: .distantPast, straightKm: 3.3).text, "Luftlinie nur 3,3 km (ab 5 km)")
     }
 
+    /// A build without live data never asked a timetable (docs/APP_STORE_PLAN.md, T3): the log must not say that none fitted.
+    func testWithoutTheTimetableNoReasonSpeaksOfIt() {
+        let now = F.nov12("12:00")
+        let reasons: [DetectionRejection.Reason] = [
+            .tooShort(km: 3.3), .noStationAtStart(nearestKm: 1.84), .noStationAtEnd(nearestKm: nil), .noStationAtEither, .sameStation, .tooSlow(kmh: 5),
+            .tooFast(kmh: 400), .tooLong(hours: 20), .winding(ratio: 3), .tooUncertain(score: 0.2),
+        ]
+        for reason in reasons {
+            let r = DetectionRejection(reason: reason, departure: F.nov12("10:00"), arrival: F.nov12("11:36"),
+                                       fromName: F.innsbruck.name, toName: F.hall.name, straightKm: 8, averageSpeedKmh: 5)
+            XCTAssertFalse(r.text(usesTimetable: false).contains("Fahrplan"), r.text(usesTimetable: false))
+            if r.code != "tooUncertain" { XCTAssertEqual(r.text(usesTimetable: false), r.text) }
+        }
+        let uncertain = DetectionRejection(reason: .tooUncertain(score: 0.2), departure: F.nov12("10:00"), arrival: F.nov12("11:36"),
+                                           fromName: F.innsbruck.name, toName: F.hall.name, straightKm: 8, averageSpeedKmh: 60)
+        var log = DetectionLog()
+        log.record(DetectionOutcome(candidates: [], rejections: [uncertain]), usesTimetable: false, at: now)
+        XCTAssertTrue(log.entries[0].detail.contains("Zu unsicher (Haltestellen nicht direkt am Bahnhof oder Auto möglich)"), log.entries[0].detail)
+        XCTAssertFalse(log.entries[0].detail.contains("Fahrplan"), log.entries[0].detail)
+        XCTAssertTrue(uncertain.text.contains("kein passender Fahrplan"), "with live data the timetable was asked")
+    }
+
     // MARK: Valuation = the trip editor's numbers
 
     func testConfirmedRideHasTheNumbersOfAManuallyEnteredOne() {
