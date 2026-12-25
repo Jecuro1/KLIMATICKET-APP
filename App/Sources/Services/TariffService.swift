@@ -69,7 +69,7 @@ final class TariffService {
         do {
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
             request.setValue("application/json", forHTTPHeaderField: "Accept")
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await Self.session.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { return .failed }
             let remote = try TariffCatalog.decode(from: data)
             defaults.set(Date(), forKey: "tariffs.lastRefresh")
@@ -82,6 +82,15 @@ final class TariffService {
             return .failed
         }
     }
+
+    /// No cookies, no cache: github.com sets one for a year, and `URLSession.shared` would keep it and send it back with every
+    /// check. „keine Cookies“ stands in the Datenschutzerklärung (site/datenschutz, scripts/test_site.py).
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration)
+    }()
 
     static let fallbackCatalog = TariffCatalog(
         version: 0,
